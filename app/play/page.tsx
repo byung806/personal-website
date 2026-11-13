@@ -112,11 +112,11 @@ export default function PlayPage() {
   };
 
   return (
-    <main className="play-gallery relative flex min-h-[100svh] flex-col justify-center overflow-hidden text-white">
+    <main className="play-gallery relative flex min-h-[100svh] flex-col justify-center overflow-hidden pt-16 text-white">
       <h1 className="sr-only">Play</h1>
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_40%_at_50%_65%,rgba(223,214,245,0.26),transparent_80%)]" />
 
-      <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-5 overflow-x-auto overscroll-x-contain pb-24 pt-8 md:gap-9">
+      <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-5 overflow-x-auto overscroll-x-contain pb-16 pt-8 md:gap-9">
         <Card id="sky" active={active === 0} className="bg-[#0c0f24]">
           <SkyBanner embedded ships={ships} justLaunchedId={justLaunchedId}>
             <SectionTitle fill="rockets" compact className={TITLE_SPACING} />
