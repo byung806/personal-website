@@ -45,12 +45,12 @@ function Card({ id, active, children, className = '' }: { id: string; active: bo
       onPointerMove={tilt}
       onPointerLeave={reset}
     >
-      <span aria-hidden className="pointer-events-none absolute -bottom-6 left-[7%] right-[7%] h-9 rounded-[50%] bg-[#25203f]/45 blur-[15px]" />
+      <span aria-hidden className={`pointer-events-none absolute -bottom-5 left-[18%] right-[18%] h-8 rounded-[50%] bg-[#211c3b]/55 blur-[17px] transition-opacity duration-500 ${active ? 'opacity-100' : 'opacity-0'}`} />
       <article
         id={id}
         tabIndex={0}
         aria-label={`${id} experiment`}
-        className={`play-card relative h-full w-full overflow-x-hidden overflow-y-auto rounded-[36px] bg-white shadow-[0_8px_6px_-5px_rgba(15,12,36,0.44),0_30px_16px_-18px_rgba(18,14,37,0.62),0_55px_44px_-26px_rgba(18,14,37,0.62)] transition-[transform,opacity] duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${active ? '-translate-y-2 scale-100 opacity-100' : 'translate-y-1 scale-[0.94] opacity-90'} ${className}`}
+        className={`play-card relative h-full w-full overflow-x-hidden overflow-y-auto rounded-[36px] bg-white transition-[transform,opacity,box-shadow] duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${active ? '-translate-y-2 scale-100 opacity-100 shadow-[0_6px_8px_-5px_rgba(18,14,37,0.35),0_28px_28px_-17px_rgba(18,14,37,0.48),0_52px_48px_-30px_rgba(18,14,37,0.38)]' : 'translate-y-1 scale-[0.94] opacity-90 shadow-[0_2px_3px_-2px_rgba(18,14,37,0.26)]'} ${className}`}
       >
         {children}
       </article>
@@ -116,7 +116,7 @@ export default function PlayPage() {
       <h1 className="sr-only">Play</h1>
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_40%_at_50%_65%,rgba(223,214,245,0.26),transparent_80%)]" />
 
-      <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-5 overflow-x-auto overscroll-x-contain py-10 md:gap-9">
+      <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-5 overflow-x-auto overscroll-x-contain pb-24 pt-8 md:gap-9">
         <Card id="sky" active={active === 0} className="bg-[#0c0f24]">
           <SkyBanner embedded ships={ships} justLaunchedId={justLaunchedId}>
             <SectionTitle fill="rockets" compact className={TITLE_SPACING} />
