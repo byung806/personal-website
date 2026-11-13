@@ -80,9 +80,9 @@ const FILLS: Record<string, CSSProperties> = {
  * A section's title: one huge, heavy lowercase word filled with what the section is (a galaxy, candy cane, ink,
  * sticky notes, rocket fire). Every section on /play uses this, so they read as one set.
  */
-export default function SectionTitle({ fill, children, className = '' }: { fill: keyof typeof FILLS; children?: ReactNode; className?: string }) {
+export default function SectionTitle({ fill, children, className = '', compact = false }: { fill: keyof typeof FILLS; children?: ReactNode; className?: string; compact?: boolean }) {
   return (
-    <h2 className={`${inter.className} ${className} text-[17vw] md:text-[15vw] font-black lowercase leading-[0.8] tracking-[-0.06em] -ml-[0.04em] whitespace-nowrap`}>
+    <h2 className={`${inter.className} ${className} ${compact ? 'text-[clamp(3rem,6.5vw,6.5rem)]' : 'text-[17vw] md:text-[15vw]'} font-black lowercase leading-[0.8] tracking-[-0.06em] -ml-[0.04em] whitespace-nowrap`}>
       {/* Padded below so the fill reaches the descenders (it only paints inside the box), pulled back so spacing holds. */}
       <span className={`title-fill title-fill-${fill} inline-block pb-[0.22em] -mb-[0.14em] pr-[0.04em]`} style={FILLS[fill]}>
         {fill}

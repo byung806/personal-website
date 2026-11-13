@@ -89,6 +89,21 @@ strong, b {
   display: none;
 }
 
+/* /play's shelf of floating, interactive experiment cards. */
+.play-gallery {
+  --play-card-width: min(76vw, 760px);
+  --play-card-height: min(60svh, 640px);
+  background: radial-gradient(ellipse 80% 65% at 50% 90%, #9690aa 0%, transparent 75%), linear-gradient(160deg, #68687e 0%, #77748e 52%, #87819a 100%);
+}
+.play-card-rail {
+  padding-inline: max(16px, calc((100vw - var(--play-card-width)) / 2));
+  scroll-padding-inline: max(16px, calc((100vw - var(--play-card-width)) / 2));
+}
+.play-card { scrollbar-width: thin; scrollbar-color: rgba(150, 145, 165, 0.45) transparent; }
+@media (max-width: 640px) {
+  .play-gallery { --play-card-width: 80vw; --play-card-height: min(62svh, 620px); }
+}
+
 /* The 404 page is a full-screen sky with no header or footer (it can be at any URL, so this can't go by path) */
 body:has([data-not-found]) header,
 body:has([data-not-found]) footer {

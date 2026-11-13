@@ -105,7 +105,7 @@ function SmokePuff({ puff, seed }: { puff: Puff; seed: number }) {
  * (with its design) and a fresh random rocket rolls out after.
  */
 /** `children` (the section title) sits over the top of the scene, in the mist it rises out of. */
-export default function Launchpad({ id, onLaunch, children }: { id?: string; onLaunch: (design: RocketDesign) => void; children?: ReactNode }) {
+export default function Launchpad({ id, onLaunch, children, embedded = false }: { id?: string; onLaunch: (design: RocketDesign) => void; children?: ReactNode; embedded?: boolean }) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [flight, setFlight] = useState<Flight | null>(null);
   const [design, setDesign] = useState(FIRST_ROCKET);
@@ -119,13 +119,13 @@ export default function Launchpad({ id, onLaunch, children }: { id?: string; onL
   const sectionRef = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start end', 'end end'] });
   const reduce = useReducedMotion();
-  const groundY = useTransform(scrollYProgress, [0, 1], [reduce ? 0 : PARALLAX, 0]);
+  const groundY = useTransform(scrollYProgress, [0, 1], [reduce || embedded ? 0 : PARALLAX, 0]);
   // The sky hangs back the other way. It's taller than the section by SKY_LAG, and whatever it uncovers
   // at the bottom is behind the ground.
-  const skyY = useTransform(scrollYProgress, [0, 1], [reduce ? 0 : -SKY_LAG, 0]);
+  const skyY = useTransform(scrollYProgress, [0, 1], [reduce || embedded ? 0 : -SKY_LAG, 0]);
   // Where the browser can, both run on the compositor instead (globals.css `.parallax-pad-*`), over the same stretch
   // of scrolling: from the section's top entering the bottom of the screen to the end of the page.
-  const scrollDriven = useScrollDriven();
+  const scrollDriven = useScrollDriven() && !embedded;
   useEffect(() => {
     const section = sectionRef.current;
     if (!scrollDriven || !section) return;
@@ -165,7 +165,7 @@ export default function Launchpad({ id, onLaunch, children }: { id?: string; onL
     <section
       ref={sectionRef}
       id={id}
-      className="relative overflow-hidden h-[max(calc(70vh_+_400px),920px)] sm:h-[max(calc(70vh_+_420px),940px)]"
+      className={embedded ? 'relative h-[920px] overflow-hidden sm:h-full sm:min-h-[540px]' : 'relative overflow-hidden h-[max(calc(70vh_+_400px),920px)] sm:h-[max(calc(70vh_+_420px),940px)]'}
     >
       <motion.div className={`absolute inset-x-0 bottom-0 will-change-transform ${scrollDriven ? 'parallax-pad-sky' : ''}`} style={{ top: -SKY_LAG, y: scrollDriven ? 0 : skyY }}>
         <NightSky galaxy="arch" className="absolute inset-0" />
@@ -174,7 +174,7 @@ export default function Launchpad({ id, onLaunch, children }: { id?: string; onL
         <PaintedCanvas paint={paintSite} className="absolute inset-0 w-full h-full pointer-events-none" />
 
         {/* The scene itself, laid out above the extra ground */}
-        <div className="absolute inset-x-0 top-0 bottom-[150px] sm:bottom-[80px]">
+        <div className={`absolute inset-x-0 top-0 ${embedded ? 'bottom-[150px] sm:bottom-[40px]' : 'bottom-[150px] sm:bottom-[80px]'}`}>
 
           {/* Launch tower, pad and rocket */}
           <div className="absolute bottom-[24%] left-[68%] -translate-x-1/2 sm:left-[40%] md:left-[52%] w-[150px] h-[230px]">
@@ -234,7 +234,7 @@ export default function Launchpad({ id, onLaunch, children }: { id?: string; onL
             <button
               onClick={launch}
               disabled={phase !== 'ready'}
-              className={`${hand.className} pointer-events-auto group relative px-7 py-2.5 text-[21px] leading-none text-[#3a1f28] transition-[transform,opacity] duration-200 -rotate-1 hover:rotate-1 hover:scale-[1.04] active:scale-[0.97] disabled:opacity-50 disabled:hover:-rotate-1 disabled:hover:scale-100 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f0dfd2]`}
+              className={`${hand.className} pointer-events-auto group relative px-7 py-2.5 text-[21px] leading-none text-[#3a1f28] transition-[transform,opacity] duration-200 -rotate-1 hover:rotate-1 hover:scale-[1.04] active:scale-[0.97] disabled:opacity-50 disabled:hover:-rotate-1 disabled:hover:scale-100 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f0dfd2] ${embedded ? 'bg-[#f0dfd2] shadow-[0_4px_12px_rgba(0,0,0,.22)]' : ''}`}
             >
               <span aria-hidden className="absolute inset-0 drop-shadow-[0_0_14px_rgba(240,132,106,0.35)]">
                 <PaintedCanvas paint={paintPencilButton} grain={12} className="w-full h-full" />
