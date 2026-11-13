@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type CSSProperties } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Inter } from 'next/font/google';
+import { ArrowUpRight } from 'lucide-react';
+import { motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
 import SkyBanner from '@/components/launchpad/sky-banner';
 import Launchpad from '@/components/launchpad/launchpad';
 import { useFleet } from '@/components/launchpad/ships';
@@ -12,23 +12,49 @@ import AsciiTree from '@/components/fun/ascii-tree';
 import SectionTitle from '@/components/fun/section-title';
 import { encodeRocket, PAINTS, type RocketDesign } from '@/lib/rocket';
 
-const inter = Inter({ subsets: ['latin'] });
 const NAMES = ['rockets', 'letters', 'christmas', 'guestbook', 'launchpad'] as const;
 const IDS = ['sky', 'letters', 'christmas', 'wall', 'launchpad'] as const;
 const TITLE_SPACING = 'px-7 pt-14 md:px-10 md:pt-16';
+const DOT_STYLES: CSSProperties[] = [
+  { background: 'radial-gradient(circle at 28% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 70% 62%,#f9c9e8 0 1px,transparent 2px),radial-gradient(circle at 50% 45%,#8668d7,#212157 72%)' },
+  { background: 'repeating-linear-gradient(35deg,#f8f2e7 0 5px,#c44f54 5px 7px,#f8f2e7 7px 12px,#3f65ae 12px 14px)' },
+  { background: 'repeating-linear-gradient(-45deg,#d82433 0 5px,#fff4df 5px 8px,#168344 8px 13px,#fff4df 13px 16px)' },
+  { background: 'conic-gradient(#ed6645 0 25%,#f5d94d 25% 50%,#8fc7a5 50% 75%,#c583b8 75%)' },
+  { background: 'radial-gradient(circle at 45% 32%,#fff1ad 0 12%,#ffaf48 30%,#e85a3e 65%,#612b5a 100%)' },
+];
 
 function Card({ id, active, children, className = '' }: { id: string; active: boolean; children: ReactNode; className?: string }) {
+  const pitch = useMotionValue(0);
+  const yaw = useMotionValue(0);
+  const rotateX = useSpring(pitch, { stiffness: 95, damping: 24, mass: 0.75 });
+  const rotateY = useSpring(yaw, { stiffness: 95, damping: 24, mass: 0.75 });
+  const reduce = useReducedMotion();
+  const tilt = (e: PointerEvent<HTMLDivElement>) => {
+    if (reduce || e.pointerType !== 'mouse') return;
+    const box = e.currentTarget.getBoundingClientRect();
+    pitch.set((0.5 - (e.clientY - box.top) / box.height) * 4);
+    yaw.set(((e.clientX - box.left) / box.width - 0.5) * 5);
+  };
+  const reset = () => { pitch.set(0); yaw.set(0); };
+
   return (
-    <article
-      id={id}
+    <motion.div
       data-play-card
-      tabIndex={0}
-      aria-label={`${id} experiment`}
-      className={`play-card relative shrink-0 snap-center overflow-x-hidden overflow-y-auto rounded-[24px] border border-white/25 bg-white shadow-[0_38px_60px_-28px_rgba(21,18,45,0.62),0_12px_24px_-12px_rgba(21,18,45,0.34)] transition-[transform,box-shadow,opacity] duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${active ? '-translate-y-2 scale-100 opacity-100' : 'translate-y-2 scale-[0.94] opacity-90'} ${className}`}
-      style={{ width: 'var(--play-card-width)', height: 'var(--play-card-height)' }}
+      className="relative shrink-0 snap-center"
+      style={{ width: 'var(--play-card-width)', height: 'var(--play-card-height)', rotateX, rotateY, transformPerspective: 1200 }}
+      onPointerMove={tilt}
+      onPointerLeave={reset}
     >
-      {children}
-    </article>
+      <span aria-hidden className="pointer-events-none absolute -bottom-6 left-[7%] right-[7%] h-9 rounded-[50%] bg-[#25203f]/45 blur-[15px]" />
+      <article
+        id={id}
+        tabIndex={0}
+        aria-label={`${id} experiment`}
+        className={`play-card relative h-full w-full overflow-x-hidden overflow-y-auto rounded-[36px] bg-white shadow-[0_8px_6px_-5px_rgba(15,12,36,0.44),0_30px_16px_-18px_rgba(18,14,37,0.62),0_55px_44px_-26px_rgba(18,14,37,0.62)] transition-[transform,opacity] duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${active ? '-translate-y-2 scale-100 opacity-100' : 'translate-y-1 scale-[0.94] opacity-90'} ${className}`}
+      >
+        {children}
+      </article>
+    </motion.div>
   );
 }
 
@@ -86,14 +112,11 @@ export default function PlayPage() {
   };
 
   return (
-    <main className="play-gallery relative min-h-[100svh] overflow-hidden pb-10 pt-24 text-white">
+    <main className="play-gallery relative flex min-h-[100svh] flex-col justify-center overflow-hidden pb-8 text-white">
+      <h1 className="sr-only">Play</h1>
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_40%_at_50%_65%,rgba(223,214,245,0.26),transparent_80%)]" />
-      <header className="relative text-center">
-        <h1 className={`${inter.className} text-[clamp(2.8rem,5vw,4.5rem)] font-bold leading-none tracking-[-0.06em]`}>Play</h1>
-        <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.25em] text-white/65">05 experiments</p>
-      </header>
 
-      <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative mt-4 flex snap-x snap-mandatory items-center gap-5 overflow-x-auto overscroll-x-contain py-6 md:gap-9">
+      <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-5 overflow-x-auto overscroll-x-contain py-10 md:gap-9">
         <Card id="sky" active={active === 0} className="bg-[#0c0f24]">
           <SkyBanner embedded ships={ships} justLaunchedId={justLaunchedId}>
             <SectionTitle fill="rockets" compact className={TITLE_SPACING} />
@@ -136,10 +159,17 @@ export default function PlayPage() {
         </Card>
       </div>
 
-      <nav aria-label="Choose experiment" className="relative mt-1 flex items-center justify-center gap-6">
-        <button onClick={() => goTo(active - 1)} disabled={active === 0} aria-label="Previous experiment" className="grid h-10 w-10 place-items-center rounded-full border border-white/35 text-white transition-colors hover:bg-white/15 disabled:opacity-30"><ChevronLeft size={22} /></button>
-        <span className="min-w-[180px] text-center text-[12px] font-semibold uppercase tracking-[0.18em] text-white/85"><span className="text-white/50">{String(active + 1).padStart(2, '0')} / 05</span><span className="mx-3 text-white/35">·</span>{NAMES[active]}</span>
-        <button onClick={() => goTo(active + 1)} disabled={active === NAMES.length - 1} aria-label="Next experiment" className="grid h-10 w-10 place-items-center rounded-full border border-white/35 text-white transition-colors hover:bg-white/15 disabled:opacity-30"><ChevronRight size={22} /></button>
+      <nav aria-label="Choose experiment" className="relative mt-3 flex items-center justify-center gap-5">
+        {NAMES.map((name, index) => (
+          <button
+            key={name}
+            onClick={() => goTo(index)}
+            aria-label={`Show ${name}`}
+            aria-current={active === index ? 'true' : undefined}
+            className={`rounded-full shadow-[0_3px_8px_rgba(18,14,37,0.36)] transition-[width,height,transform,opacity,box-shadow] duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${active === index ? 'h-7 w-7 scale-110 opacity-100 shadow-[0_4px_11px_rgba(18,14,37,0.54)]' : 'h-4 w-4 opacity-75 hover:scale-125 hover:opacity-100'}`}
+            style={DOT_STYLES[index]}
+          />
+        ))}
       </nav>
     </main>
   );
