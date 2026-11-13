@@ -91,8 +91,8 @@ strong, b {
 
 /* /play's shelf of floating, interactive experiment cards. */
 .play-gallery {
-  --play-card-width: min(76vw, 760px);
-  --play-card-height: min(60svh, 640px);
+  --play-card-width: min(80vw, 820px);
+  --play-card-height: min(64svh, 680px);
   background: radial-gradient(ellipse 80% 65% at 50% 90%, #9690aa 0%, transparent 75%), linear-gradient(160deg, #68687e 0%, #77748e 52%, #87819a 100%);
 }
 .play-card-rail {
@@ -101,7 +101,7 @@ strong, b {
 }
 .play-card { scrollbar-width: thin; scrollbar-color: rgba(150, 145, 165, 0.45) transparent; }
 @media (max-width: 640px) {
-  .play-gallery { --play-card-width: 80vw; --play-card-height: min(62svh, 620px); }
+  .play-gallery { --play-card-width: 84vw; --play-card-height: min(65svh, 650px); }
 }
 
 /* The 404 page is a full-screen sky with no header or footer (it can be at any URL, so this can't go by path) */
