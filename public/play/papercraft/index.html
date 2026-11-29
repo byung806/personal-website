@@ -125,6 +125,10 @@
   if (parent === window) document.body.classList.add('live');   // opened on its own: no page around it to say so
 </script>
 <script>
+  // where the start has got to, for the page around it (shown under 'folding up the town…' if it takes a while)
+  const t0 = performance.now();
+  window.__stage = (s) => { if (parent !== window) parent.postMessage({ papercraft: 'stage', stage: `${s} · ${((performance.now() - t0) / 1000).toFixed(1)}s` }, '*'); };
+  window.__stage('page loaded');
   // if the world cannot start here (an old browser, no WebGL), say so instead of folding forever
   const fail = (msg) => {
     if (window.__papercraft || document.querySelector('.oops')) return;

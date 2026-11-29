@@ -24,6 +24,7 @@ import { bridge } from './examples/built-ground.js';
 import { createLife } from './lib/paper-life.js';
 import { createHarness } from './harness.js';
 
+window.__stage?.('code loaded');
 const Q = new URLSearchParams(location.search), BAKING = Q.has('bake');
 
 const C = {
@@ -152,6 +153,7 @@ vec3 groundColor( vec2 p ) {
 }
 `;
 
+window.__stage?.('making the renderer');
 const H = createHarness({ ground: C.ground, view: { pitch: 47, dist: 46, target: [0, 1.5, 0] }, play: true, autoOpen: false,
   maxPixelRatio: 1.25, adaptive: true, walkSpeed: 1.35, light: { mapSize: 2048, shadowExtent: 34 },
   lens: { dofScale: 0.5, samples: 2, taps: 16, ao: 0 } });   // the lighter lens: about half the frame time of the kit's
@@ -675,13 +677,15 @@ async function loadBaked() {
   try {
     const base = new URL('./baked/', import.meta.url), man = await (await fetch(new URL('manifest.json', base))).json();
     const tex = await Promise.all(man.atlases.map(async (f) => {
-      const img = new Image(); img.src = new URL(f, base).href; await img.decode();
+      const img = new Image(); img.src = new URL(f, base).href; window.__stage?.(`decoding ${f}`); await img.decode(); window.__stage?.(`decoded ${f}`);
       const t = new H.THREE.Texture(img); t.colorSpace = H.THREE.SRGBColorSpace; t.needsUpdate = true; return t;
     }));
     BAKE.prints = new Map(Object.entries(man.prints).map(([k, p]) => [k, { tex: tex[p.a], rect: p.r, mean: p.mean, box: p.box, glow: p.g ? { tex: tex[p.g.a], rect: p.g.r } : null }]));
   } catch (e) { console.warn('papercraft: no baked prints, printing at runtime', e); }
 }
+window.__stage?.('loading the prints');
 await loadBaked();
+window.__stage?.(BAKE.prints ? 'prints loaded' : 'printing (no baked prints)');
 const BAKED_PRINTS = new Map();
 if (BAKING) BAKE.record = (key, p) => BAKED_PRINTS.set(key, p);   // ?bake: every print made from here on is collected
 
@@ -766,7 +770,9 @@ const RIDE = { blue: keyed('car', () => H.popup(...memo(ART, 'car', CAR_ART), { 
 RIDE.blue.group.visible = RIDE.red.group.visible = false;
 const BALLOON = { h: small('balloon', 0, { x: HERO_AT[0] - 30, z: HERO_AT[1] - 25, scale: 1.6 }), x: HERO_AT[0] - 30, z: HERO_AT[1] - 25 };
 if (BAKING) await bakeAll();
+window.__stage?.('planning the map');
 stream(HERO_AT[0], HERO_AT[1]);
+window.__stage?.('building around the hero');
 for (const c of chunks.values()) for (const e of c.todo) if (!e.built && Math.hypot(e.x - HERO_AT[0], e.z - HERO_AT[1]) < 30) buildPiece(c, e);
 
 // ---- a living world: leaves in the trees' colours, pigeons crossing, chimney smoke, cloud shadows, creatures -------
@@ -781,7 +787,9 @@ life.reset(H.target);
 H.onStep((t, dt) => life.update(dt, H.target));
 for (const c of chunks.values()) for (const h of c.hinges) { const t = live.get(h); if (!t) continue; if (h.float) c.critters.push(life.critter(h.group, { behaviour: 'float', roam: h.float === true ? 0.4 : h.float })); if (h.behaviour) c.critters.push(life.critter(h.group, { behaviour: h.behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 })); }
 
+window.__stage?.('starting');
 H.start();
+window.__stage?.('first frame');
 // the audio graph (a context and a reverb) takes a moment to build: do it now, while nobody is walking, so the first
 // key only has to resume it
 setTimeout(() => { try { H.sound?.unlock(); } catch { /* no audio here */ } }, 400);
