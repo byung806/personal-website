@@ -56,6 +56,24 @@
           transition: height .35s ease, margin .35s ease, opacity .35s ease; white-space: nowrap; }
   .passport .line { height: 16px; margin-top: 7px; opacity: .8; }
   .passport.news .line { opacity: 1; }
+  /* touch screens: a joystick bottom-left (walk / drive), a car button bottom-right once he has walked a while */
+  .pad, .carbtn { display: none; }
+  body.touch .keys { display: none; }
+  body.touch .pad { display: block; position: fixed; z-index: 7; left: 26px; bottom: 30px; width: 124px; height: 124px; border-radius: 50%;
+                    background: rgba(255, 250, 238, .22); border: 2px solid rgba(255, 250, 238, .6); box-shadow: 0 4px 14px rgba(60, 36, 16, .2);
+                    touch-action: none; -webkit-user-select: none; user-select: none; }
+  .pad .stick { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+                background: rgba(255, 250, 238, .95); box-shadow: 0 2px 0 rgba(90, 58, 32, .4), 0 5px 12px rgba(60, 36, 16, .3); transition: transform .15s ease; }
+  .pad.held .stick { transition: none; }
+  .pad .label, .carbtn .label { position: absolute; left: 50%; bottom: -20px; transform: translateX(-50%); font: italic 13px/1 Georgia, 'Times New Roman', serif;
+                                color: #fff8ea; text-shadow: 0 1px 2px #5a3a20, 0 0 8px rgba(90, 58, 32, .6); white-space: nowrap; }
+  body.touch .carbtn { display: grid; place-items: center; position: fixed; z-index: 7; right: 30px; bottom: 44px; width: 72px; height: 72px; border-radius: 50%;
+                       border: 0; padding: 0; background: rgba(255, 250, 238, .95); color: #5a3a20; box-shadow: 0 3px 0 rgba(90, 58, 32, .4), 0 6px 14px rgba(60, 36, 16, .3);
+                       opacity: 0; transform: scale(.6); pointer-events: none; transition: opacity .5s ease, transform .5s cubic-bezier(.3, 1.6, .5, 1); touch-action: manipulation; }
+  body.touch .carbtn.ready { opacity: 1; transform: scale(1); pointer-events: auto; }
+  body.touch .carbtn:active { transform: scale(.9); }
+  .carbtn svg { width: 40px; height: 24px; fill: currentColor; }
+  @media (max-width: 520px) { .passport-wrap { scale: .78; } }   /* phones: clear of the page's close button */
 </style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js", "papercraft/": "./" } }</script>
 </head>
@@ -64,6 +82,8 @@
 <div class="hint" id="hint" aria-label="Use the arrow keys or WASD to walk"><span class="k up">↑</span><span class="k lt">←</span><span class="k dn">↓</span><span class="k rt">→</span><span class="label">walk</span></div>
 <div class="drive-hint" id="drive-hint"><span class="k">C</span><span class="label">hop in the car</span></div>
 </div>
+<div class="pad" id="pad"><div class="stick"></div><span class="label">walk</span></div>
+<button class="carbtn" id="carbtn" aria-label="Hop in the car"><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M3 14 L5 9 L12 8 L16 3 L27 3 L31 8 L37 10 L38 15 L36 17 L3 17 Z M18 5 L15 8 L22 8 L22 5 Z M24 5 L24 8 L29 8 L27 5 Z"/><circle cx="11" cy="18" r="3.6"/><circle cx="30" cy="18" r="3.6"/></svg><span class="label">car</span></button>
 <!-- Built with the papercraft kit by xikhar (github.com/xikhar/papercraft, MIT: see LICENSE.txt). -->
 <script>
   addEventListener('message', (e) => { if (e.data && e.data.papercraft === 'live') document.body.classList.toggle('live', !!e.data.live); });
@@ -72,10 +92,30 @@
   let walked = 0, since = 0;
   const held = new Set(), hint = () => document.getElementById('hint'), drive = () => document.getElementById('drive-hint');
   const step = () => { const h = hint(); if (!h.classList.contains('gone')) { h.classList.add('gone'); setTimeout(() => h.classList.add('away'), 750); } };
-  const tick = () => { if (held.size && since) walked += performance.now() - since; since = held.size ? performance.now() : 0; if (walked > 5000) drive().classList.add('ready'); };
+  const tick = () => { if (held.size && since) walked += performance.now() - since; since = held.size ? performance.now() : 0; if (walked > 5000) { drive().classList.add('ready'); document.getElementById('carbtn').classList.add('ready'); } };
   addEventListener('keydown', (e) => { if (/^(Arrow(Up|Down|Left|Right)|[wasdWASD])$/.test(e.key)) { tick(); held.add(e.key.toLowerCase()); tick(); } });
   addEventListener('keyup', (e) => { tick(); held.delete(e.key.toLowerCase()); tick(); });
   setInterval(tick, 250);
+  // touch: the joystick walks him (any direction, through the world's own stick) and, in the car, points it
+  if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) document.body.classList.add('touch');
+  const pad = document.getElementById('pad'), knob = pad.querySelector('.stick'), R = 46, joy = window.__joy = { x: 0, y: 0, on: false };
+  let pid = null;
+  const aim = (e) => {
+    const b = pad.getBoundingClientRect(); let x = e.clientX - (b.left + b.width / 2), y = e.clientY - (b.top + b.height / 2);
+    const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; }
+    knob.style.transform = `translate(${x}px, ${y}px)`; joy.x = x / R; joy.y = y / R; joy.on = true;
+    const steer = window.__papercraft?.steer; if (steer) Math.hypot(joy.x, joy.y) > 0.18 ? steer(joy.x, joy.y) : steer(null);
+    if (Math.hypot(joy.x, joy.y) > 0.18) { step(); if (!held.has('joy')) { tick(); held.add('joy'); tick(); } }
+  };
+  const let_go = () => { pid = null; pad.classList.remove('held'); knob.style.transform = ''; joy.x = joy.y = 0; joy.on = false; window.__papercraft?.steer?.(null); tick(); held.delete('joy'); tick(); };
+  pad.addEventListener('pointerdown', (e) => { pid = e.pointerId; pad.setPointerCapture(pid); pad.classList.add('held'); aim(e); e.preventDefault(); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) aim(e); });
+  pad.addEventListener('pointerup', let_go); pad.addEventListener('pointercancel', let_go);
+  const car = document.getElementById('carbtn');
+  car.addEventListener('click', () => {
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'c' })); dispatchEvent(new KeyboardEvent('keyup', { key: 'c' }));
+    const inCar = car.classList.toggle('in'); car.querySelector('.label').textContent = inCar ? 'walk' : 'car'; pad.querySelector('.label').textContent = inCar ? 'drive' : 'walk';
+  });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && parent !== window) parent.postMessage({ papercraft: 'escape' }, location.origin);
     if (/^(Arrow(Up|Down|Left|Right)|[wasdWASD])$/.test(e.key)) step();   // they know now

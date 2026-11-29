@@ -871,11 +871,17 @@ addEventListener('blur', () => held.clear());
 function driveStep(dt) {
   if (!RIDE.on) return;
   const k = (a, b) => held.has(a) || held.has(b);
-  const go = k('arrowup', 'w') ? 1 : 0, back = k('arrowdown', 's') ? 1 : 0, steer = (k('arrowleft', 'a') ? 1 : 0) - (k('arrowright', 'd') ? 1 : 0);
-  RIDE.speed += (go * (RIDE.h === RIDE.red ? 16 : 11) - back * (RIDE.speed > 0.5 ? 26 : 9)) * dt;
+  let go = k('arrowup', 'w') ? 1 : 0, back = k('arrowdown', 's') ? 1 : 0, steer = (k('arrowleft', 'a') ? 1 : 0) - (k('arrowright', 'd') ? 1 : 0);
+  // the touch joystick: point where to go (the car turns toward it), push further to go faster
+  const J = window.__joy, jl = J && J.on ? Math.hypot(J.x, J.y) : 0;
+  if (jl > 0.18) {
+    const want = Math.atan2(-J.x, -J.y), dh = Math.atan2(Math.sin(want - RIDE.heading), Math.cos(want - RIDE.heading));
+    RIDE.heading += Math.max(-3 * dt, Math.min(3 * dt, dh)); go = Math.min(1, jl) * (Math.abs(dh) > 2.4 ? 0.3 : 1); back = 0; steer = 0;
+  }
+  RIDE.speed += (go * (RIDE.h === RIDE.red ? 16 : 13) - back * (RIDE.speed > 0.5 ? 26 : 9)) * dt;
   RIDE.speed *= Math.exp(-dt * (go || back ? 0.5 : 1.6));
   const fast = RIDE.h === RIDE.red;
-  RIDE.speed = Math.max(-5, Math.min(fast ? 14 : 8.5, RIDE.speed));
+  RIDE.speed = Math.max(-5, Math.min(fast ? 14 : 11, RIDE.speed));
   RIDE.heading += steer * dt * 2.4 * Math.max(-1, Math.min(1, RIDE.speed / 5));
   const fx = -Math.sin(RIDE.heading), fz = -Math.cos(RIDE.heading), x0 = RIDE.pos.x, z0 = RIDE.pos.z;
   H.walk.move(RIDE.pos, fx * RIDE.speed * dt, fz * RIDE.speed * dt);
