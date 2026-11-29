@@ -833,6 +833,14 @@ function popped(h, x, z) {
   }
   ui.paint();
 }
+// the way the hero last walked (the car starts out facing it)
+const FACING = { x: 0, z: -1, px: HERO_AT[0], pz: HERO_AT[1] };
+H.onStep(() => {
+  if (RIDE.on) return;
+  const p = H.hero.group.position, dx = p.x - FACING.px, dz = p.z - FACING.pz, d = Math.hypot(dx, dz);
+  if (d > 0.02) { FACING.x = dx / d; FACING.z = dz / d; }
+  FACING.px = p.x; FACING.pz = p.z;
+});
 // the blue car becomes the convertible (in place, if you are driving)
 function upgrade() {
   const old = RIDE.h; RIDE.h = RIDE.red;
@@ -848,7 +856,7 @@ addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() !== 'c') return;
   const hp = window.__papercraft.heroPos;
   if (!RIDE.on) {
-    RIDE.on = true; RIDE.speed = 0; RIDE.pos.copy(hp); RIDE.heading = 0;
+    RIDE.on = true; RIDE.speed = 0; RIDE.pos.copy(hp); RIDE.heading = Math.atan2(-FACING.x, -FACING.z); RIDE.flip = 0;   // the way he was walking
     H.flags.WALK = false; H.hero.group.visible = false; RIDE.h.group.visible = true; H.fold(RIDE.h, true, 0);
   } else {
     RIDE.on = false; RIDE.speed = 0;
