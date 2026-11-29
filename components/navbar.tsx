@@ -16,9 +16,9 @@ export default function HeroSection() {
   const pathname = usePathname();
   if (pathname === '/minion' || pathname === '/days' || pathname === '/memories' || pathname.startsWith('/memories/')) return null;
   const isWorkPage = pathname === '/' || pathname.startsWith('/p/');
-  const isPlayPage = pathname === '/play' || pathname.startsWith('/letters');
+  const isPlayPage = pathname === '/play' || pathname.startsWith('/play/') || pathname.startsWith('/letters');
   const showBackButton = pathname.startsWith('/p/');
-  const overlay = OVERLAY_HEADER_ROUTES.includes(pathname);
+  const overlay = OVERLAY_HEADER_ROUTES.includes(pathname) || pathname.startsWith('/play/');
 
   const inactiveClass = overlay
     ? 'text-white/45 hover:text-white/80 transition-colors'

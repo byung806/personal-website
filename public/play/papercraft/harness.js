@@ -88,7 +88,7 @@ export const MOODS = {
  */
 export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, ground = '#d9d2c2', view: view0 = {}, testView = { dist: 38, target: [3, 1.5, -6] },
   heroHeight = 3.6, light = {}, lens = {}, walk: walkOpts = { step: 0.75, radius: 0.6 }, moods = MOODS, play = false, focus = null, mood = null, stock = '#f7f0e2', walkArea = null, camBox = null,
-  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, flapVoicing = null, roam = false, crossTurn = 24 } = {}) {
+  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, flapVoicing = null, roam = false, crossTurn = 24, maxPixelRatio = 3, adaptive = false } = {}) {
   const T0 = performance.now();
   // print costs by the scene line that asked for them: __papercraft.printStats() (and a console line when the build is
   // slow) says which pieces to print smaller (popup res), share (one print, many cards) or cut
@@ -133,9 +133,10 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   const pair = (s, re) => { const m = re.exec(String(s ?? '')); return m ? [Number(m[1]), Number(m[2])] : null; };
   const SIZE = pair(Q.get('size'), /^(\d+)x(\d+)$/i) || size;
   const ASPECT = (() => { const p = pair(Q.get('aspect') ?? aspect, /^([\d.]+)\s*[:x/]\s*([\d.]+)$/i); return p ? p[0] / p[1] : typeof aspect === 'number' ? aspect : null; })();
+  let prScale = 1;        // adaptive: the live view sheds resolution when frames run long (below)
   function frameBox() {   // drawing size (CSS px; times pr = device px), its size on screen (cw x ch) and pixel ratio
     if (SIZE) { const k = Math.min(1, innerWidth / SIZE[0], innerHeight / SIZE[1]); return { w: SIZE[0], h: SIZE[1], cw: SIZE[0] * k, ch: SIZE[1] * k, pr: SS }; }
-    const pr = Math.min(3, Math.min(devicePixelRatio, 2) * SS);
+    const pr = Math.min(maxPixelRatio, 3, Math.min(devicePixelRatio, 2) * SS) * prScale;
     if (ASPECT) { const cw = Math.min(innerWidth, innerHeight * ASPECT), ch = cw / ASPECT; return { w: Math.round(cw), h: Math.round(ch), cw, ch, pr }; }
     return { w: innerWidth, h: innerHeight, cw: innerWidth, ch: innerHeight, pr };
   }
@@ -885,7 +886,16 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       camera.updateMatrixWorld();
     }
     let last = performance.now(), auto = true;
-    renderer.setAnimationLoop((now) => { if (!auto) return; step(Math.min(0.05, Math.max(0, (now - last) / 1000))); last = now; render(); }); // dt clamped to [0, 50 ms]
+    // adaptive: ~1 s windows of frame times; a slow window (a big retina window, a weak GPU) drops the drawing
+    // resolution a step, down to half; gaps over 100 ms (a hidden tab, a pause) do not count
+    let win = [];
+    const govern = (ms) => {
+      if (!adaptive || SIZE || ms > 100) return;
+      win.push(ms); if (win.length < 60) return;
+      const med = win.sort((a, b) => a - b)[win.length >> 1]; win = [];
+      if (med > 21 && prScale > 0.5) { prScale = Math.max(0.5, prScale * 0.8); resize(); }
+    };
+    renderer.setAnimationLoop((now) => { if (!auto) return; govern(now - last); step(Math.min(0.05, Math.max(0, (now - last) / 1000))); last = now; render(); }); // dt clamped to [0, 50 ms]
     function restart() { // a full reset: hinges flat, the hero back at his start, the camera on its first view
       time = 0; flapEvents.length = 0; for (const h of hinges) h.reset(0);
       for (const c of H.cues) c.done = false;

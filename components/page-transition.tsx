@@ -30,7 +30,8 @@ export default function PageTransition({ children }: { children: React.ReactNode
   return (
     <AnimatePresence mode="wait">
       <motion.div
-        key={displayPath}
+        // /play and its experiments are one page: the shelf (app/play/layout.tsx) animates between them itself
+        key={displayPath.startsWith('/play/') ? '/play' : displayPath}
         initial={{ opacity: isInitialLoad ? 0 : 1 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 1 }}

@@ -8,20 +8,32 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #cbbd96; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  .hint { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: italic 15px/1.3 Georgia, 'Times New Roman', serif;
-          color: #fff6e4; letter-spacing: .03em; pointer-events: none; text-shadow: 0 1px 3px #5a3a20; white-space: nowrap;
-          opacity: 0; transition: opacity .6s ease; }
-  body.live .hint { opacity: .9; }
+  /* the arrow keys, small and soft at the bottom: they fade in with the world and away for good at the first step */
+  .hint { position: fixed; z-index: 5; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(6px); pointer-events: none;
+          display: grid; grid-template-columns: repeat(3, 26px); gap: 4px; justify-items: center;
+          opacity: 0; transition: opacity .9s ease, transform .9s ease; }
+  .hint .k { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center;
+             background: rgba(255, 248, 232, .55); box-shadow: 0 2px 0 rgba(90, 58, 32, .35), 0 3px 8px rgba(90, 58, 32, .18);
+             color: #5a3a20; font: 600 13px/1 system-ui, sans-serif; }
+  .hint .up { grid-area: 1 / 2; } .hint .lt { grid-area: 2 / 1; } .hint .dn { grid-area: 2 / 2; } .hint .rt { grid-area: 2 / 3; }
+  .hint .label { grid-area: 3 / 1 / 4 / 4; margin-top: 4px; font: italic 12px/1 Georgia, 'Times New Roman', serif; color: #fff6e4;
+                 letter-spacing: .04em; text-shadow: 0 1px 3px #5a3a20; white-space: nowrap; }
+  body.live .hint { opacity: .8; transform: translateX(-50%); }
+  body.live .hint.gone { opacity: 0; transform: translateX(-50%) translateY(6px); }
 </style>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js", "papercraft/": "./" } }</script>
 </head>
 <body>
-<div class="hint" id="hint">WASD / arrows to walk · drag to look · click to fold the town flat</div>
+<div class="hint" id="hint" aria-label="Use the arrow keys or WASD to walk"><span class="k up">↑</span><span class="k lt">←</span><span class="k dn">↓</span><span class="k rt">→</span><span class="label">walk anywhere</span></div>
 <!-- Built with the papercraft kit by xikhar (github.com/xikhar/papercraft, MIT: see LICENSE.txt). -->
 <script>
   addEventListener('message', (e) => { if (e.data && e.data.papercraft === 'live') document.body.classList.toggle('live', !!e.data.live); });
   // the keyboard is ours while the town is open: hand Escape back to the page around it
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && parent !== window) parent.postMessage({ papercraft: 'escape' }, location.origin); });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && parent !== window) parent.postMessage({ papercraft: 'escape' }, location.origin);
+    if (/^(Arrow(Up|Down|Left|Right)|[wasdWASD])$/.test(e.key)) document.getElementById('hint').classList.add('gone');   // they know now
+  });
+  if (parent === window) document.body.classList.add('live');   // opened on its own: no page around it to say so
 </script>
 <script type="module" src="./scene.js"></script>
 </body>

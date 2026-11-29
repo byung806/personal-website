@@ -122,6 +122,21 @@ export function edgeColorFor(printColor, core = '#f4e6c8') {
 // 3D harness sets this from the output frame (a 4K frame prints at 2x, references/formats.md). Pixel-sized print
 // details (blurs, minimum line widths, the fibre sheet) scale with it, so a finer print reads the same, only sharper.
 let PRINT_SCALE = 1;
+/**
+ * Keyed prints (bryan-yung.com/play): keyed(name, fn) gives every card made inside fn a stable key (name:0, name:1, ...).
+ * A key prints once: later cards with it share its materials and geometry. BAKE.prints (key -> baked image info, see
+ * the town's bake) replaces printing with images made ahead of time; BAKE.record(key, print) collects prints to bake.
+ */
+let SCOPE = null;
+export function keyed(name, fn) { const prev = SCOPE; SCOPE = { name, n: 0 }; try { return fn(); } finally { SCOPE = prev; } }
+export const BAKE = { prints: null, record: null };
+const MATS = new Map(), GEOS = new Map();
+const hashPts = (pts) => { let h = 0; for (const [x, y] of pts) h = (h * 31 + Math.round(x * 997) * 7 + Math.round(y * 991)) | 0; return h; };
+// a baked print: the same shape as printCard's ({ canvas, glow, mean, box }), with textures cut from a baked atlas
+function bakedPrint(key) {
+  const b = BAKE.prints && BAKE.prints.get(key);
+  return b ? { baked: b, glow: b.glow ? true : null, mean: b.mean, box: b.box } : null;
+}
 export function setPrintScale(k = 1) { PRINT_SCALE = Math.max(0.25, Number(k) || 1); }
 export function printScale() { return PRINT_SCALE; }
 
@@ -134,7 +149,9 @@ export function printScale() { return PRINT_SCALE; }
  *  contact    darkening toward the fold line { amount 0.1-0.14, height in units }: the card visibly touches the page
  *  back       'kraft' (55 % front colour + 45 % kraft), 'mirror' (same print mirrored, like a real die-cut) or a paint fn
  */
-export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth = 0.06, edgeColor = 'auto', ink = '#3a291c', keyline = false, contact = { amount: 0.12, height: 0.4 }, pxPerUnit = 64, backRes = 0.5, seed = 1, back = 'kraft', tone = 0.04, geomPts = null, materials = null, folds = ['bottom'], rimLight = [-0.55, 0.83], glowColor = '#ffc45a', glow = 2.2, effects = 1, holes = null } = {}) {
+export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth = 0.06, edgeColor = 'auto', ink = '#3a291c', keyline = false, contact = { amount: 0.12, height: 0.4 }, pxPerUnit = 64, backRes = 0.5, seed = 1, back = 'kraft', tone = 0.04, geomPts = null, materials = null, folds = ['bottom'], rimLight = [-0.55, 0.83], glowColor = '#ffc45a', glow = 2.2, effects = 1, holes = null, key = SCOPE ? `${SCOPE.name}:${SCOPE.n++}` : null } = {}) {
+  const cached = !materials && key ? MATS.get(key) : null;
+  if (cached) materials = cached;
   // effects: 0 = print the layers flat (pieces the lens blurs: far rows, big foreground cards); builds much faster
   // rimLight: direction toward the key in the print (x right, y up): the side of the cut edge that gets the pale
   // highlight (key from the right: [0.55, 0.83]). back: 'kraft' | 'mirror' | paint fn | false (no back print).
@@ -145,11 +162,17 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
   // materials: reuse the printed materials of another card cut from the same print (no second print)
   // holes: outlines cut through the card, inside its outline (a door to walk through, windows, gaps between rungs or
   // spokes): cut in the geometry, their walls get the side colour, the print rims them like the outline
-  const shapeTHREE = new THREE.Shape((geomPts || pts).map(([x, y]) => new THREE.Vector2(x, y)));
-  if (holes && holes.length) shapeTHREE.holes = holes.map((h) => new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
-  const geo = new THREE.ExtrudeGeometry(shapeTHREE, { depth: thickness, bevelEnabled: false, curveSegments: 1 });
-  geo.translate(0, 0, -thickness / 2);
-  const splitLids = () => { // ExtrudeGeometry: back lid first, then front lid; sides last
+  const geoKey = key && `${key}|${hashPts(geomPts || pts)}|${thickness}|${holes ? holes.length : 0}`;
+  let geo = geoKey && GEOS.get(geoKey);
+  if (!geo) {
+    const shapeTHREE = new THREE.Shape((geomPts || pts).map(([x, y]) => new THREE.Vector2(x, y)));
+    if (holes && holes.length) shapeTHREE.holes = holes.map((h) => new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+    geo = new THREE.ExtrudeGeometry(shapeTHREE, { depth: thickness, bevelEnabled: false, curveSegments: 1 });
+    geo.translate(0, 0, -thickness / 2);
+    if (geoKey) GEOS.set(geoKey, geo);
+  }
+  const splitLids = () => { // ExtrudeGeometry: back lid first, then front lid; sides last (once per geometry)
+    if (geo.userData.split) return; geo.userData.split = true;
     const lids = geo.groups.find((g) => g.materialIndex === 0), sides = geo.groups.find((g) => g.materialIndex === 1);
     geo.clearGroups();
     geo.addGroup(lids.start, lids.count / 2, 2);
@@ -160,6 +183,8 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
     if (materials.length > 2) splitLids();
     const m = new THREE.Mesh(geo, materials); m.castShadow = m.receiveShadow = true;
     m.userData.card = { thickness, outline: geomPts || pts };
+    m.userData.cached = !!cached;
+    m.userData.setGlow = (v) => { if (materials[0].emissiveMap) materials[0].emissiveIntensity = v; };
     return m;
   }
   if (!paper || !paper.sheet || !paper.map) {
@@ -179,22 +204,27 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
     if (edgeWidth > 0) P.rim({ width: edgeWidth, color: edgeColor, skip: foldSkip(folds, P.box), light: rimLight });
   };
   const bleed = edgeColor === 'auto' ? '#d9c8a8' : edgeColor;
-  const front = printCard(pts, { pxPerUnit, scale: PRINT_SCALE, sheet: paper.sheet, seed, bleed, effects, holes, paint: (P) => { if (paint) paint(P); else P.fill('#efe6d2'); finish(P); } });
+  const front = (key && bakedPrint(key)) || printCard(pts, { pxPerUnit, scale: PRINT_SCALE, sheet: paper.sheet, seed, bleed, effects, holes, paint: (P) => { if (paint) paint(P); else P.fill('#efe6d2'); finish(P); } });
+  if (key && !front.baked) BAKE.record?.(key, front);
   const avg = front.mean;
   const k = 1 + (r() * 2 - 1) * tone; // per-sheet tone: "the same colour" from slightly different sheets
   const tint = new THREE.Color().setRGB(k * (1 + (k - 1) * 0.35), k, k * (1 - (k - 1) * 0.5));
   const faceMat = (print, flip) => {
-    const tex = new THREE.CanvasTexture(print.canvas);
+    const B = print.baked;
+    const tex = B ? B.tex.clone() : new THREE.CanvasTexture(print.canvas);   // a baked atlas: a clone shares its upload
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = paper.map.anisotropy;
     const { x0, y0, w, h } = front.box;
     tex.repeat.set((flip ? -1 : 1) / w, 1 / h);
     tex.offset.set(flip ? front.box.x1 / w : -x0 / w, -y0 / h);
+    const atlas = (t, r) => { t.offset.set(t.offset.x * r[2] + r[0], t.offset.y * r[3] + r[1]); t.repeat.set(t.repeat.x * r[2], t.repeat.y * r[3]); };
+    if (B) atlas(tex, B.rect);
     const m = paperMaterial({ map: tex, normalMap: paper.normalMap, normalScale: 0.7 }); // fibre you can see at 1-3 px
     m.color.copy(tint);
     if (print.glow && !flip) { // lit panes: an emissive map; HDR values > 1 turn into bokeh discs in the lens blur
-      const e = new THREE.CanvasTexture(print.glow); e.colorSpace = THREE.SRGBColorSpace;
-      e.repeat.copy(tex.repeat); e.offset.copy(tex.offset);
+      const e = B ? B.glow.tex.clone() : new THREE.CanvasTexture(print.glow); e.colorSpace = THREE.SRGBColorSpace;
+      e.repeat.set((flip ? -1 : 1) / w, 1 / h); e.offset.set(flip ? front.box.x1 / w : -x0 / w, -y0 / h);
+      if (B) atlas(e, B.glow.rect);
       m.emissiveMap = e; m.emissive.set(glowColor); m.emissiveIntensity = glow;
     }
     return m;
@@ -208,14 +238,17 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
     const backPaint = typeof back === 'function' ? back
       : (P) => { P.fill(mix(avg, '#e8d3ac', 0.45)); P.innerShade('#5a3a20', { alpha: 0.25, blurPx: 10 }); finish(P); };
     // the back is seen only in passing (mid-fold, at a turn): print it at backRes of the front's resolution
-    const backPrint = printCard(pts.map(([x, y]) => [-x, y]), { pxPerUnit: pxPerUnit * backRes, scale: PRINT_SCALE, sheet: paper.sheet, seed: seed + 1, paint: backPaint, bleed, effects: 0, holes: holes && holes.map((h) => h.map(([x, y]) => [-x, y])) });
+    const backPrint = (key && bakedPrint(key + '~back')) || printCard(pts.map(([x, y]) => [-x, y]), { pxPerUnit: pxPerUnit * backRes, scale: PRINT_SCALE, sheet: paper.sheet, seed: seed + 1, paint: backPaint, bleed, effects: 0, holes: holes && holes.map((h) => h.map(([x, y]) => [-x, y])) });
+    if (key && !backPrint.baked) BAKE.record?.(key + '~back', backPrint);
     mats.push(faceMat(backPrint, true));
     splitLids();
   }
+  if (key) MATS.set(key, mats);
   const mesh = new THREE.Mesh(geo, mats);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.userData.card = { thickness, box: front.box, color: avg, outline: geomPts || pts };
+  mesh.userData.cached = !!key;   // its materials are the key's, shared: never dispose them with one card
   mesh.userData.setGlow = (v) => { if (mats[0].emissiveMap) mats[0].emissiveIntensity = v; }; // lights on / off, flicker
   return mesh;
 }
@@ -391,7 +424,7 @@ export function crossCard(pts, opts = {}) {
     let geom = clipHalf(bPts, side);
     if (bOpts.ymax != null) geom = clipBelow(geom, own ? bOpts.ymax : bOpts.ymax / bs);
     const m = makeCard(bPts, { ...bOpts, geomPts: geom, materials: shared });  // a second half reuses the first half's print
-    if (!shared) { shared = m.material; for (const mat of shared) mat.color.multiplyScalar(0.92); }
+    if (!shared) { shared = m.material; if (!m.userData.cached) for (const mat of shared) mat.color.multiplyScalar(0.92); }
     if (!own) m.scale.set(bs, bs, 1);                       // A's print at A's scale, the cut card scaled (UVs stay in A's units)
     m.userData.setGlow = setGlow;                            // lit panes on the second plane switch with the first
     const pivot = new THREE.Group();
@@ -1162,6 +1195,8 @@ void main() {
   // the DOF pass output, with a tiny lateral chromatic aberration toward the frame edges
   vec2 ca = d * dot( d, d ) * 4.0 * uLens.w * texel;
   vec3 col = vec3( texture2D( tColor, vUv + ca ).r, texture2D( tColor, vUv ).g, texture2D( tColor, vUv - ca ).b );
+  // the blur may be gathered at a lower resolution (dofScale): what is in focus comes from the sharp frame
+  col = mix( texture2D( tSharp, vUv ).rgb, col, smoothstep( 0.6, 1.8, c ) );
   // inside the blur: average away the gather's residual sampling noise (the references' blur is creamy)
   if ( c > 2.0 ) {
     float rr = min( c * 0.18, 3.0 ); vec3 sm = col;
@@ -1238,7 +1273,7 @@ export class PaperPost {
     this.focus = new THREE.Vector3();
     renderer.toneMapping = THREE.NoToneMapping;
     const rtOpts = { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace };
-    this.rtScene = new THREE.WebGLRenderTarget(2, 2, { ...rtOpts, samples: 4 });
+    this.rtScene = new THREE.WebGLRenderTarget(2, 2, { ...rtOpts, samples: this.o.samples ?? 4 });   // samples: MSAA (bryan-yung.com: 2)
     this.rtScene.depthTexture = new THREE.DepthTexture(2, 2);
     this.rtDof = new THREE.WebGLRenderTarget(2, 2, rtOpts);
     const shared = {
@@ -1300,7 +1335,9 @@ export class PaperPost {
   }
   setSize(w, h) {
     const pr = this.renderer.getPixelRatio(), W = Math.max(2, Math.round(w * pr)), H = Math.max(2, Math.round(h * pr));
-    this.rtScene.setSize(W, H); this.rtDof.setSize(W, H);
+    // dofScale (< 1): gather the blur at a fraction of the resolution (bryan-yung.com: 0.5, a quarter of the work)
+    const ds = this.o.dofScale ?? 1;
+    this.rtScene.setSize(W, H); this.rtDof.setSize(Math.max(2, Math.round(W * ds)), Math.max(2, Math.round(H * ds)));
     this.dof.uniforms.uRes.value.set(W, H);
     this.H = H; this.S = Math.min(W, H);   // the short side: a 9:16 frame blurs like a 16:9 one of the same width
     // a big frame blurs over more pixels: more taps keep the blur smooth (recompiles once per size class)

@@ -381,7 +381,9 @@ export function createLife({ scene, camera, heroHeight = 3.6, seed = 1, wind = [
     time += dt; for (const k of kinds) k.update(dt);
   }
   function reset(at = null) { if (at) centre.copy(at); time = 0; for (const k of kinds) k.reset(rngOf(k.seed)); }
-  return { group, fallers, motes, flyers, flock, puffs, mist, cloudShadows, bursts, critter, update, reset,
+  /** Stop updating a kind (a critter whose part of the world was unloaded). */
+  const remove = (k) => { const i = kinds.indexOf(k); if (i >= 0) kinds.splice(i, 1); };
+  return { group, fallers, motes, flyers, flock, puffs, mist, cloudShadows, bursts, critter, update, reset, remove,
     /** 0 = day, 1 = night (dusk ~0.5): each kind's counts / opacity blend between its day and night factors. */
     setNight(k) { night = Math.min(1, Math.max(0, k)); },
     get time() { return time; } };

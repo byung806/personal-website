@@ -1,23 +1,30 @@
-// A pop-up paper river town for bryan-yung.com/play, built on the papercraft kit (github.com/xikhar/papercraft, MIT:
-// lib/, examples/ and harness.js are the kit's own files, unchanged). This file is the world.
+// A pop-up paper country that goes on forever, for bryan-yung.com/play, built on the papercraft kit
+// (github.com/xikhar/papercraft, MIT: lib/, examples/ and harness.js are the kit's; the changes to them are marked
+// "bryan-yung.com"). This file is the world.
 //
-// BRIEF    a small hillside river city in late autumn, golden hour: a slate river, a yellow steel truss bridge,
-//          brick rowhouses stacked up the far hill with city steps and a funicular incline, a park on the near bank
-//          with a fountain at the river's point. Calm, warm, a little nostalgic. Walkable: WASD / arrows.
-// SUBJECT  the yellow bridge where the path crosses the river; the incline car creeping up the hill
-// PALETTE  ground #cbbd96 / wash #b8ae86 #d3c59e, path #efe0bd, river #5d8e9c deep #3e6877 foam #f2e9d6,
-//          bridge gold #e7b62e, brick #b45a3c #9c4b37 #c77a4e, painted siding #ddc59a #7c9590, slate #535767,
-//          leaves #d9822b #b8452e #e2aa3a #8b3b30, pine #50694a, ink #33241a, windows #ffcf6a
-// LIGHT    the harness's warm day key from the left, frontal fill; shadow tint warm amber
-// LENS     harness defaults (fov 26, pitch 47): one sharp band across the bridge and the near bank
-// LIFE     falling leaves, a flock of pigeons, chimney smoke, cloud shadows, squirrels that bolt, pigeons that peck,
-//          a cat, a sternwheeler and a coal barge drifting, the incline car going up and down
+// BRIEF    late autumn, golden hour, walking through a paper country: slate rivers, paths that wander across them on
+//          yellow truss bridges, brick rowhouse towns along their streets, woods of autumn trees and pines, meadows
+//          with benches, pumpkins and leaf piles. Walk anywhere: it never runs out. Everything lies flat on the page and
+//          folds up around you (and around the little car on the path).
+// MAP      procedural and endless, from a few smooth fields shared with the ground shader (ground below): rivers and
+//          paths are bands of two warped wave fields, so they wander, never end and cross at bridges; a slow region
+//          field makes towns, woods and meadows. Chunks of the page are planned from a seed as you near them and
+//          dropped behind you.
+// ASSETS   a fixed set: 8 rowhouses, 6 trees, 3 pines, 4 hills, a few variants of every small thing, 2 bridges, the
+//          car, the boats, the hero. Each prints once (or comes from the baked atlas, baked/) and is stamped
+//          everywhere; geometry is shared the same way. Nothing else is ever printed, and the ground is a shader.
+// LIGHT    the harness's warm day key from the left; shadow tint warm amber
+// LENS     a lighter lens than the kit's default: the blur gathered at half resolution, no screen-space AO, 2x MSAA
+// LIFE     falling leaves, a flock of pigeons, chimney smoke from the standing houses, cloud shadows, squirrels that
+//          bolt, pigeons that peck, cats, boats drifting on the rivers, the car on the path
 // BANNED   flat vector fills, grey shadows, a sky or horizon, saturated greens, white halos
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
-import { makeCard, layeredCard, boxFold, clusterLayout } from 'papercraft/lib/paperkit-3d.js';
+import { makeCard, boxFold, clusterLayout, keyed, BAKE, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
 import { bridge } from 'papercraft/examples/built-ground.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
 import { createHarness } from './harness.js';
+
+const Q = new URLSearchParams(location.search), BAKING = Q.has('bake');
 
 const C = {
   ground: '#cbbd96', wash: '#b8ae86', washWarm: '#d3c59e', park: '#a9a777', path: '#efe0bd', river: '#5d8e9c', riverDeep: '#3e6877', foam: '#f2e9d6',
@@ -27,59 +34,98 @@ const C = {
   hill: '#9b8a5e', hillB: '#b39b66', trunk: '#5e3a26', ink: '#33241a', window: '#ffcf6a', stone: '#b5a68a', wood: '#9a6a42',
 };
 const ink = C.ink;
-// leading lines: the river runs from the top left to the bottom right; the path comes from the bottom left, crosses it
-// once at the bridge and climbs into the rowhouses at the top right
-const riverX = (z) => 4 + z * 1.1 + Math.sin(z * 0.14 + 0.6) * 2.6 + Math.sin(z * 0.27 + 2) * 1.4;
-const pathX = (z) => -7.5 - z * 0.85 + Math.sin(z * 0.17 + 1.2) * 2.2 + Math.sin(z * 0.29) * 1.3;
-const HERO_AT = [pathX(4) - 0.6, 4];
-const H = createHarness({ ground: C.ground, view: { pitch: 47, dist: 64, target: [0, 1.5, -6] }, bounds: { x0: -64, x1: 64, z0: -62, z1: 38 }, play: true,
-  walkArea: { x0: -22, x1: 22, z0: -26, z1: 8 }, camBox: { x0: -4, x1: 4, z0: -9, z1: -3 }, subject: HERO_AT });
-const { walk, flags } = H;
-let RES = 1;
-const popup = (pts, paint, o = {}) => H.popup(pts, paint, { res: RES, ...o });
-const sideOf = (x, z) => Math.sign(x - riverX(z));   // -1: the near bank (park), +1: the far bank (the hill town)
 
-// ---- the printed ground -------------------------------------------------------------------------------------------
-const FOUNTAIN = { x: riverX(6) - 7.5, z: 6.5, r: 2.6 };
-H.printGround(({ g, ppu, X, Z, rnd, washes, torn, band, ribbon, drifts }) => {
-  washes([C.wash, C.wash, C.washWarm, C.washWarm, C.park]);
-  // the far bank's streets: a pale cobbled grid, torn paper strips running across the hill
-  for (const [z0, w] of [[-15, 1.0], [-22.5, 0.9], [-30, 0.8]]) {
-    const pts = []; for (let x = -10; x <= 60; x += 2) pts.push([x, z0 + Math.sin(x * 0.2) * 0.4 - w]);
-    for (let x = 60; x >= -10; x -= 2) pts.push([x, z0 + Math.sin(x * 0.2) * 0.4 + w]);
-    torn(pts.filter(([x, z]) => x > riverX(z) + 3.2), P2.rgba('#e4d2ac', 0.95));
-  }
-  // the river: a torn pale bank, the slate water, a deeper channel, ripples
-  torn(band(riverX, (z) => 3.5 + Math.sin(z * 0.35) * 0.2), '#efe3c4');
-  torn(band(riverX, (z) => 2.95 + Math.sin(z * 0.3 + 1) * 0.2), C.river, 'rgba(250,240,220,0.35)');
-  ribbon(riverX, 2.6, P2.rgba(C.riverDeep, 0.55), undefined, undefined, 0.4);
-  for (let k = 0, n = Math.round(3 * (H.bounds.z1 - H.bounds.z0)); k < n; k++) {
-    const z = H.bounds.z0 + rnd() * (H.bounds.z1 - H.bounds.z0), x = riverX(z) + (rnd() - 0.5) * 4.6, l = (0.6 + rnd() * 1.2) * ppu, pale = k % 3 !== 0;
-    g.strokeStyle = pale ? P2.rgba(C.foam, 0.8) : P2.rgba(C.riverDeep, 0.7); g.lineWidth = pale ? 0.12 * ppu : 0.09 * ppu;
-    g.beginPath(); g.moveTo(X(x) - l / 2, Z(z)); g.quadraticCurveTo(X(x), Z(z) - 0.12 * ppu, X(x) + l / 2, Z(z)); g.stroke();
-  }
+// ---- the fields: where the rivers, paths, streets and regions are ---------------------------------------------------
+// Rivers and paths are the zero lines of two warped plane waves (one river every 170 units, one path every 110), so
+// each wanders forever and every path crosses every river. Distances are the field over its gradient. The ground
+// shader (GROUND_GLSL) evaluates the very same expressions, so what is drawn is where things are placed.
+const norm = (x, z) => { const l = Math.hypot(x, z); return [x / l, z / l]; };
+const NR = norm(1, -1.1), NP = norm(1, 0.85), PR = 170, PP = 110, ROW = 7;
+const warpR = (x, z) => 9 * Math.sin(z * 0.045 + 1.3) + 6 * Math.sin(x * 0.031 + z * 0.02 + 4.1) + 3.5 * Math.sin(z * 0.11 + x * 0.05);
+const warpP = (x, z) => 7 * Math.sin(z * 0.05 + 0.4) + 5 * Math.sin(x * 0.04 - z * 0.03 + 2.2) + 2.5 * Math.sin(z * 0.13 + 1.7);
+const qR = (x, z) => x * NR[0] + z * NR[1] + warpR(x, z);
+const qP = (x, z) => x * NP[0] + z * NP[1] + warpP(x, z);
+const wrap = (q, P) => q - P * Math.floor(q / P + 0.5);
+const grad = (f, x, z) => [f(x + 0.5, z) - f(x - 0.5, z), f(x, z + 0.5) - f(x, z - 0.5)];
+const riverD = (x, z) => wrap(qR(x, z), PR) / Math.hypot(...grad(qR, x, z));   // signed distance to the nearest river
+const pathD = (x, z) => wrap(qP(x, z), PP) / Math.hypot(...grad(qP, x, z));
+// region: > 0.42 town, < -0.38 woods, between: meadow
+const region = (x, z) => Math.sin(x * 0.021 + 0.7) * Math.sin(z * 0.026 + 1.9) + 0.5 * Math.sin(x * 0.013 - z * 0.017 + 3.1);
+const TOWN = 0.42, WOODS = -0.38;
+const f6 = (v) => v.toFixed(6);
+const GROUND_GLSL = /* glsl */`
+uniform vec3 gGround, gWash, gWarm, gPark, gWoods, gTown, gStreet, gBank, gRiver, gDeep, gFoam, gPath, gPathHi, gFringe, gLeafA, gLeafB, gLeafC, gTick;
+// smoothstep that also runs downhill (GLSL's is undefined for edge0 > edge1)
+float ss( float a, float b, float x ) { float t = clamp( ( x - a ) / ( b - a ), 0.0, 1.0 ); return t * t * ( 3.0 - 2.0 * t ); }
+float gHash( vec2 c ) { uvec2 q = uvec2( ivec2( floor( c ) ) ) * uvec2( 1597334673u, 3812015801u ); uint n = ( q.x ^ q.y ) * 1597334673u; return float( n ) * ( 1.0 / 4294967295.0 ); }
+float gNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( gHash( i ), gHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( gHash( i + vec2( 0.0, 1.0 ) ), gHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }
+float gFbm( vec2 p ) { return gNoise( p ) * 0.55 + gNoise( p * 2.03 + 7.1 ) * 0.3 + gNoise( p * 4.1 + 3.3 ) * 0.15; }
+float warpR( vec2 p ) { return 9.0 * sin( p.y * 0.045 + 1.3 ) + 6.0 * sin( p.x * 0.031 + p.y * 0.02 + 4.1 ) + 3.5 * sin( p.y * 0.11 + p.x * 0.05 ); }
+float warpP( vec2 p ) { return 7.0 * sin( p.y * 0.05 + 0.4 ) + 5.0 * sin( p.x * 0.04 - p.y * 0.03 + 2.2 ) + 2.5 * sin( p.y * 0.13 + 1.7 ); }
+float qR( vec2 p ) { return dot( p, vec2( ${f6(NR[0])}, ${f6(NR[1])} ) ) + warpR( p ); }
+float qP( vec2 p ) { return dot( p, vec2( ${f6(NP[0])}, ${f6(NP[1])} ) ) + warpP( p ); }
+float wrapP( float q, float P ) { return q - P * floor( q / P + 0.5 ); }
+float riverD( vec2 p ) { vec2 g = vec2( qR( p + vec2( 0.5, 0.0 ) ) - qR( p - vec2( 0.5, 0.0 ) ), qR( p + vec2( 0.0, 0.5 ) ) - qR( p - vec2( 0.0, 0.5 ) ) ); return wrapP( qR( p ), ${PR}.0 ) / length( g ); }
+float pathD( vec2 p ) { vec2 g = vec2( qP( p + vec2( 0.5, 0.0 ) ) - qP( p - vec2( 0.5, 0.0 ) ), qP( p + vec2( 0.0, 0.5 ) ) - qP( p - vec2( 0.0, 0.5 ) ) ); return wrapP( qP( p ), ${PP}.0 ) / length( g ); }
+float region( vec2 p ) { return sin( p.x * 0.021 + 0.7 ) * sin( p.y * 0.026 + 1.9 ) + 0.5 * sin( p.x * 0.013 - p.y * 0.017 + 3.1 ); }
+float inside( float e ) { return ss( 0.05, -0.05, e ); }   // a cut edge: e < 0 inside
+// a short mark in a cell (a ripple, a leaf, a tick): its distance field, in units
+float dash( vec2 p, float cell, float keep, float len, float seed ) {
+  vec2 c = floor( p / cell ); float h = gHash( c + seed );
+  if ( h > keep ) return 9.0;
+  vec2 o = ( c + 0.5 + ( vec2( gHash( c + seed + 3.1 ), gHash( c + seed + 7.7 ) ) - 0.5 ) * 0.5 ) * cell, d = p - o;
+  float l = len * ( 0.6 + h / keep * 0.8 ); d.y += d.x * d.x * 0.25;   // a slight smile
+  return length( vec2( max( abs( d.x ) - l * 0.5, 0.0 ), d.y ) );
+}
+vec3 groundColor( vec2 p ) {
+  float reg = region( p ), town = ss( ${TOWN - 0.1}, ${TOWN + 0.06}, reg ), woods = ss( ${WOODS + 0.1}, ${WOODS - 0.08}, reg );
+  float n1 = gFbm( p * 0.035 ), n2 = gFbm( p * 0.11 + 3.0 );
+  // watercolour washes with wet edges, the region's own ground under them
+  vec3 col = mix( gGround, gWash, ss( 0.4, 0.7, n1 ) * 0.8 );
+  col = mix( col, gWarm, ss( 0.45, 0.75, n2 ) * 0.5 );
+  col = mix( col, gPark, ( 1.0 - town ) * ( 1.0 - woods ) * ss( 0.42, 0.75, gFbm( p * 0.05 + 9.0 ) ) * 0.65 );
+  col = mix( col, gWoods, woods * 0.75 );
+  col = mix( col, gTown, town * 0.55 );
+  col *= 1.0 - 0.07 * ss( 0.025, 0.0, abs( n1 - 0.55 ) );
+  // fallen leaves gathered in drifts, grass ticks between them (not on the town's ground)
+  float drift = ss( 0.5, 0.75, gFbm( p * 0.09 + 21.0 ) ) * ( 1.0 - town );
+  float lf = dash( p, 0.55, 0.55 * drift, 0.24, 11.0 );
+  vec3 leaf = gHash( floor( p / 0.55 ) + 4.0 ) < 0.4 ? gLeafA : gHash( floor( p / 0.55 ) + 9.0 ) < 0.5 ? gLeafB : gLeafC;
+  col = mix( col, leaf, ss( 0.075, 0.035, lf ) * 0.85 );
+  col = mix( col, gTick, ss( 0.03, 0.012, dash( p.yx, 0.8, 0.18 * ( 1.0 - town ), 0.3, 31.0 ) ) * 0.6 );
+  // the town's streets: a pale torn strip in front of every row of houses, cobbles in it
+  float zs = p.y - ${ROW}.0 * floor( p.y / ${ROW}.0 );
+  float st = inside( abs( zs - 1.7 ) - 0.95 - ( gNoise( p * 1.7 ) - 0.5 ) * 0.2 ) * town;
+  col = mix( col, gStreet, st );
+  col = mix( col, gStreet * 0.88, st * ss( 0.06, 0.03, dash( p, 0.4, 0.5, 0.12, 51.0 ) ) );
   // the path: a torn strip of pale paper with a worn centre and grit
-  torn(band(pathX, (z) => 1.3 + Math.sin(z * 0.5) * 0.1), C.path);
-  ribbon(pathX, 0.7, P2.rgba('#faf0d6', 0.45), undefined, undefined, 0.2);
-  for (let k = 0, n = Math.round(18 * (H.bounds.z1 - H.bounds.z0)); k < n; k++) {
-    const z = H.bounds.z0 + rnd() * (H.bounds.z1 - H.bounds.z0), x = pathX(z) + (rnd() - 0.5) * 2.2, r = (0.05 + rnd() * 0.06) * ppu;
-    g.fillStyle = rnd() < 0.6 ? P2.rgba(P2.shade(C.path, -0.3), 0.5) : P2.rgba('#fff6e2', 0.7);
-    g.beginPath(); g.ellipse(X(x), Z(z), r * 1.3, r, rnd() * 3, 0, 7); g.fill();
-  }
-  // the fountain's basin at the point: a stone rim, the water, a ring of ripples
-  const ring = (k) => Array.from({ length: 36 }, (_, i) => { const a = i / 36 * Math.PI * 2; return [FOUNTAIN.x + Math.cos(a) * FOUNTAIN.r * k, FOUNTAIN.z + Math.sin(a) * FOUNTAIN.r * k * 0.9]; });
-  torn(ring(1.18), '#d9cbac'); torn(ring(1.0), '#7fb0ba', 'rgba(250,240,220,0.4)'); torn(ring(0.55), P2.rgba(C.riverDeep, 0.35), 'rgba(0,0,0,0)');
-  for (let k = 0; k < 30; k++) { const a = rnd() * 6.283, rr = (0.3 + rnd() * 0.6) * FOUNTAIN.r, x = FOUNTAIN.x + Math.cos(a) * rr, z = FOUNTAIN.z + Math.sin(a) * rr * 0.9, l = 0.5 * ppu;
-    g.strokeStyle = P2.rgba(C.foam, 0.8); g.lineWidth = 0.1 * ppu; g.beginPath(); g.moveTo(X(x) - l / 2, Z(z)); g.quadraticCurveTo(X(x), Z(z) - 0.1 * ppu, X(x) + l / 2, Z(z)); g.stroke(); }
-  // fallen leaves gathered in drifts (this season's mark on the ground), grass ticks between them
-  const fallen = [C.leafA, C.leafB, C.leafC, C.leafD];
-  drifts((x, y) => {
-    if (rnd() < 0.55) { g.fillStyle = P2.rgba(fallen[Math.floor(rnd() * 4)], 0.85); P2.fillLeaf(g, x, y, 4 + rnd() * 3, rnd() * 6.28, 0.42); }
-    else { g.strokeStyle = P2.rgba(rnd() < 0.5 ? '#7c7a48' : '#9a9358', 0.7); g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 4 - rnd() * 4); g.stroke(); }
-  });
-});
+  float pd = pathD( p );
+  float pe = abs( pd ) - 1.3 - ( gNoise( p * 2.1 ) - 0.5 ) * 0.24;
+  col = mix( col, gFringe, ss( 0.12, 0.0, abs( pe ) ) * 0.35 );
+  col = mix( col, gPath, inside( pe ) );
+  col = mix( col, gPathHi, ss( 0.75, 0.25, abs( pd ) ) * 0.45 );
+  col = mix( col, gPath * 0.72, inside( pe ) * ss( 0.05, 0.02, dash( p, 0.45, 0.35, 0.06, 71.0 ) ) * 0.6 );
+  // the river: a torn pale bank, the slate water, a deeper channel, ripples
+  float rd = riverD( p );
+  float be = abs( rd ) - 3.5 - ( gNoise( p * 1.3 ) - 0.5 ) * 0.4;
+  col = mix( col, gFringe, ss( 0.14, 0.0, abs( be ) ) * 0.5 );
+  col = mix( col, gBank, inside( be ) );
+  float we = abs( rd ) - 2.95 - ( gNoise( p * 1.6 + 5.0 ) - 0.5 ) * 0.3;
+  float water = inside( we );
+  col = mix( col, gRiver, water );
+  col = mix( col, gDeep, water * ss( 2.0, 0.5, abs( rd + sin( p.x * 0.3 + p.y * 0.2 ) * 0.4 ) ) * 0.55 );
+  float rip = dash( p * vec2( 1.0, 2.2 ), 1.4, 0.5, 1.1, 91.0 );
+  col = mix( col, gHash( floor( p * vec2( 1.0, 2.2 ) / 1.4 ) + 5.0 ) < 0.66 ? gFoam : gDeep, water * ss( 0.13, 0.07, rip ) * 0.85 );
+  return col;
+}
+`;
 
-// ---- the pieces ---------------------------------------------------------------------------------------------------
+const H = createHarness({ ground: C.ground, view: { pitch: 47, dist: 46, target: [0, 1.5, 0] }, play: true, autoOpen: false,
+  maxPixelRatio: 1.25, adaptive: true, light: { mapSize: 2048, shadowExtent: 34 },
+  lens: { dofScale: 0.5, samples: 2, taps: 16, ao: 0 } });   // the lighter lens: about half the frame time of the kit's
+
+// ---- the art: prints for the pieces (each is printed once per variant, or baked) ------------------------------
 let rnd = P2.rng(17);
 const D = P2.draw2, between = (a, b) => a + rnd() * (b - a), pick = (a) => a[Math.floor(rnd() * a.length)];
 const plain = (c, k = 0.1) => (P) => { P.gradient(P2.shade(c, k), P2.shade(c, -k), 0.5); P.felt(0.8); P.innerShade(P2.shade(c, -0.55), { alpha: 0.3, blurPx: 8 }); };
@@ -142,21 +188,7 @@ const paintFront = (wall, { w, wallH, brick = true, floors = 2 }) => (P) => {
 };
 const paintGable = (wall, brick) => (P) => { P.gradient(P2.shade(wall, 0.02), P2.shade(wall, -0.16), 0.3); P.felt(0.7); if (brick) P.marks('brick', { color: P2.shade(wall, -0.4), alpha: 0.4, size: 0.06 }); else P.marks('stripe', { color: P2.shade(wall, -0.25), alpha: 0.4, size: 0.05 }); P.innerShade(P2.shade(wall, -0.6), { alpha: 0.35, blurPx: 10 }); };
 const paintRoof = (c) => (P) => { P.gradient(P2.shade(c, 0.12), P2.shade(c, -0.1), 0); P.felt(0.6); P.marks('scallop', { color: P2.shade(c, -0.35), alpha: 0.6, size: 0.09 }); P.marks('scallop', { color: P2.shade(c, 0.3), alpha: 0.25, size: 0.09 }); P.innerShade(P2.shade(c, -0.6), { alpha: 0.3, blurPx: 8 }); };
-const CHIMNEYS = [];
-function rowhouse(x, z, { w = 3.4, d = 3.2, wallH = 4.6, roofH = 1.4, wall = C.brick, roof = C.slate, brick = true, yaw = 0, seed = 1 } = {}) {
-  const node = boxFold({ w, d, wallH, roofH, overhang: 0.25, paper: H.paper, seed, print: H.cardOpts(x, z, 1, null, z < -15 ? 0.5 : 0.8),
-    paints: { front: paintFront(wall, { w, wallH, brick }), gable: paintGable(wall, brick), roof: paintRoof(roof) } });
-  const cw = w * 0.16, chH = roofH * 0.9;
-  const ch = makeCard(P2.shape.rect(cw, chH), { paper: H.paper, thickness: 0.08, edgeWidth: 0.06, back: 'kraft', seed: seed + 11, folds: ['bottom'], pxPerUnit: 24,
-    paint: (P) => { P.gradient('#a8553a', '#7e3e2c', 0.5); P.marks('brick', { color: '#3e1c12', alpha: 0.5, size: 0.14 }); P.draw((gg) => { gg.fillStyle = '#4a2a20'; gg.fillRect(P.box.x0 - 1, P.box.y1 - P.box.h * 0.14, P.box.w + 2, P.box.h * 0.14 + 1); }); } });
-  ch.position.set(w * 0.28, -roofH * 0.2, 0); node.userData.ridge.add(ch);
-  CHIMNEYS.push({ object: ch, offset: [0, chH * 1.02, 0] });
-  const h = popup(null, null, { node, height: wallH + roofH, x, z, yaw, solid: Math.min(w, d) * 0.62 });
-  H.glowing(h.group);
-  return h;
-}
-
-// small things, each one drawing cut and printed in layers
+// eight printed rowhouse variants (size, wall, roof): each prints once, the rows stamp them (one print, many houses)
 const K = {
   bush: () => { const w = between(3.6, 4.8); return [P2.roughen(P2.shape.mound(rnd, { w, h: w * 0.55, lobes: 7, depth: 0.2 }), rnd), (P) => { const c = pick([C.bush, C.bushB, '#8c8a4a']); P.gradient(P2.shade(c, 0.12), P2.shade(c, -0.12), 0.5); P.felt(1); P.layer((g) => { for (let i = 0; i < 9; i++) P2.fillLeaf(g, P.box.x0 + P.box.w * (0.12 + 0.76 * P.r()), P.box.y0 + P.box.h * (0.2 + 0.6 * P.r()), P.box.w * 0.2, P.r() * 6.28, 0.4); }, P2.shade(c, 0.22), { lip: 0.7 }); P.marks('dot', { color: pick([C.leafB, '#f0d48a']), alpha: 0.8, size: 0.05, density: 0.3 }); P.rim(); }]; },
   pumpkin: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#4f5a2e'); D.rect(g, -0.06, 0.62, 0.12, 0.22, 0.03); g.fillStyle = i('#d8742a'); D.ell(g, -0.28, 0.34, 0.3, 0.33); D.ell(g, 0.28, 0.34, 0.3, 0.33); g.fillStyle = i('#e88a34'); D.ell(g, 0, 0.35, 0.32, 0.36); g.fillStyle = i('#b65a20', 'print'); D.rect(g, -0.02, 0.05, 0.04, 0.6); }, { w: 1.3, h: 0.9, name: 'pumpkin' }),
@@ -176,35 +208,7 @@ const K = {
   hill: (k, col) => { const w = 16 - k * 2.4, h = 7 - k * 1.5; return [P2.roughen(P2.shape.hill(rnd, { w, h, bumps: 3 }), rnd), (P) => { const c = P2.shade(col, -0.16 + k * 0.12); P.gradient(P2.shade(c, 0.08), P2.shade(c, -0.1), 0); P.felt(0.8); P.marks('tick', { color: P2.shade(c, -0.3), alpha: 0.35, size: 0.04, angle: 0.4 }); P.layer((g) => { for (let n = 0; n < 7; n++) { const x = P.box.x0 + P.box.w * (0.1 + 0.8 * n / 6), y = P.box.y0 + P.box.h * (0.55 + 0.2 * Math.sin(n)); D.rect(g, x, y, P.box.w * 0.045, P.box.h * 0.12); } }, P2.shade(C.brick, -0.1 + k * 0.08), { lip: 0.6, depth: 0.6 }); P.rim(); }]; },
 };
 
-// the hillside behind the rows: nested sails stepped in value, the back one tallest and darkest
-function hillock(x, z, { w = 6, h = 5, n = 4, col = C.hill } = {}) {
-  const layers = Array.from({ length: n }, (_, k) => ({ pts: P2.roughen(P2.shape.hill(rnd, { w: w * (1 - k * 0.1), h: h * (1 - k * 0.18), bumps: 2 }), rnd).map(([px, py]) => [px + (k - 1) * w * 0.08, py]),
-    paint: (P) => { const c = P2.shade(col, -0.2 + k * 0.12); P.gradient(P2.shade(c, 0.08), P2.shade(c, -0.1), 0); P.felt(0.8); P.marks('tick', { color: P2.shade(c, -0.32), alpha: 0.3, size: 0.04, angle: 0.5 }); P.marks('dot', { color: pick([C.leafA, C.leafB, C.leafC]), alpha: 0.7, size: 0.035, density: 0.25 }); P.rim(); }, z: k * 0.5 }));
-  return popup(null, null, { node: layeredCard(layers, H.cardOpts(x, z, 1, null, RES)), height: h, x, z, solid: w * 0.35 });
-}
 
-// the incline: a trestle climbing the hill and a red funicular car that rides it up and down all day
-function incline(x, z) {
-  const L = 8, rise = 5.4, ang = Math.atan2(rise, L);
-  // the outline is the whole wedge; the open bays between the legs are cut as holes (a cut follows only the outer edge)
-  const trestle = [[-L / 2, 0], [L / 2, 0], [L / 2, rise + 0.3], [-L / 2, 0.5]];
-  const holes = [];
-  for (let k = 0; k < 6; k++) {
-    const xa = -L / 2 + k / 6 * L + 0.1, xb = -L / 2 + (k + 1) / 6 * L - 0.1, top = (x) => (x + L / 2) / L * rise - 0.06;
-    if (top(xa) > 0.5) holes.push([[xa, 0.2], [xb, 0.2], [xb, top(xb)], [xa, top(xa)]]);
-    else if (top(xb) > 0.5) holes.push([[xb - (xb - xa) * 0.55, 0.2], [xb, 0.2], [xb, top(xb)]]);
-  }
-  const tr = popup(trestle, (P) => { P.gradient('#9a7650', '#6e5238', 0.3); P.felt(0.6); P.marks('hatch', { color: '#4a3424', alpha: 0.45, size: 0.06, angle: 0.7 }); P.draw((gg) => { gg.strokeStyle = '#d9c9a0'; gg.lineWidth = 0.06; gg.beginPath(); gg.moveTo(-L / 2, 0.42); gg.lineTo(L / 2, rise + 0.22); gg.stroke(); }); P.rim(); }, { x, z, solid: 2, holes });
-  const car = P2.drawnPiece((g, i) => { g.fillStyle = i('#a8302a'); D.poly(g, [[-0.9, 0], [0.9, 0], [0.9, 1.0], [-0.9, 1.6]]); g.fillStyle = i('#e9d9b0'); D.rect(g, -0.7, 0.35, 0.4, 0.45, 0.04); D.rect(g, -0.15, 0.35, 0.4, 0.45, 0.04); D.rect(g, 0.4, 0.35, 0.36, 0.4, 0.04); g.fillStyle = i('#f2d27a', 'print'); D.rect(g, -0.8, 0.12, 1.6, 0.06); }, { w: 2.0, h: 1.7, name: 'incline car' });
-  const c = popup(car[0], car[1], { parent: tr.group.children[0] ?? tr.group, x: 0, z: 0.2, scale: 1 });
-  // ride the slope on the harness clock: a slow ping-pong with an easing at each end (a cable car pauses at stations)
-  const along = (u) => [-L / 2 + 0.9 + u * (L - 1.8), 0.45 + (u * (L - 1.8) + 0.9) * Math.tan(ang) - 0.05];
-  H.onStep((t) => { const p = (t * 0.045) % 2, u0 = p < 1 ? p : 2 - p, u = u0 * u0 * (3 - 2 * u0); const [px, py] = along(u); c.group.position.x = px; c.group.position.y = py; });
-  return tr;
-}
-
-// the hero: a CMU student in a grey hoodie, red scarf and gold beanie, a small paper model that turns as it walks.
-// Each body part is a frontal card with a profile card behind it (a T), layered so no card cuts another mid-stride.
 function student() {
   const g = new H.THREE.Group(), body = new H.THREE.Group(); g.add(body);
   const PROFILE = -Math.PI / 2, T = 0.05, GAP = 0.03, SIDE = 0.01;
@@ -275,155 +279,400 @@ function student() {
   return g;
 }
 
-// ---- placement helpers ----------------------------------------------------------------------------------------------
-const riverDist = (x, z) => { let d = 1e9; for (let s = -7; s <= 7; s += 0.25) d = Math.min(d, Math.hypot(x - riverX(z + s), s)); return d; };
-const pathDist = (x, z) => { let d = 1e9; for (let s = -5; s <= 5; s += 0.25) d = Math.min(d, Math.hypot(x - pathX(z + s), s)); return d; };
-const keepOut = [], mark = (x, z, r) => keepOut.push([x, z, r]);
-const free = (x, z, m = 0) => riverDist(x, z) > 3.9 + m && pathDist(x, z) > 1.8 + m && keepOut.every(([hx, hz, r]) => Math.hypot(x - hx, z - hz) > r + m);
-const LIFE = { creatures: [], floaters: [] };
-const BEHAVIOUR = { squirrel: 'shy', pigeon: 'peck', cat: 'pet' };
-const ORDER = ['bush', 'leafpile', 'rock', 'bench', 'bin', 'pumpkin', 'hydrant', 'squirrel', 'pigeon', 'cat'];
-const VARIANTS = {};
-const variant = (kind) => {   // four printed variants of each small kind, stamped many times (one print, many cards)
-  const list = VARIANTS[kind] ||= [];
-  if (list.length < 4) { const [pts, paint] = K[kind](); list.push([pts, H.printed(pts, paint)]); return list[list.length - 1]; }
-  return list[Math.floor(rnd() * list.length)];
-};
-function group(x, z, kinds, size = 1) {
-  kinds = kinds.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
-  clusterLayout(x, z, { n: kinds.length, size: size * 5, seed: Math.round(x * 13 + z * 7) & 1023 }).forEach((c, i) => {
-    if (!free(c.x, c.z, 0.2)) return;
-    const [pts, materials] = variant(kinds[i]);
-    const big = { bench: 1.25, bin: 1.25, hydrant: 1.3, pumpkin: 1.6 }[kinds[i]] || 1;
-    const h = popup(pts, null, { materials, x: c.x, z: c.z, yaw: c.yaw, scale: c.scale * size * big * (BEHAVIOUR[kinds[i]] ? 1.5 : 1), sway: kinds[i] === 'bush' ? 0.5 : 0 });
-    if (BEHAVIOUR[kinds[i]]) LIFE.creatures.push([h, BEHAVIOUR[kinds[i]]]);
+// ---- the pieces: a fixed set of keyed variants (keyed(): one print and one geometry per key, stamped everywhere) ---
+const hashI = (...v) => { let h = 2166136261; for (const n of v) h = Math.imul(h ^ (Math.round(n * 16) | 0), 16777619); return h >>> 0; };
+// every variant is drawn from its own seed, so its outline is the same at runtime as when it was baked
+const seeded = (name, i, fn) => { const keep = rnd; rnd = P2.rng(hashI(name.length, ...[...name].map((c) => c.charCodeAt(0)), i)); try { return fn(); } finally { rnd = keep; } };
+const memo = (m, k, fn) => (m.has(k) ? m.get(k) : (m.set(k, fn()), m.get(k)));
+const ART = new Map();
+
+const WALLS = [[C.brick, true], [C.brickB, true], [C.brickC, true], [C.siding, false], [C.sidingB, false], [C.brickB, true], [C.brick, true], [C.sidingB, false]];
+const HOUSE = Array.from({ length: 8 }, (_, i) => { const r = P2.rng(900 + i * 31), b = (a, c) => a + r() * (c - a), [wall, brick] = WALLS[i];
+  return { i, w: [3.2, 3.4, 3.5][i % 3], wallH: b(4.2, 5.4), roofH: b(1.1, 1.6), wall, brick, roof: i % 3 === 2 ? C.slateB : C.slate, seed: 500 + i * 17 }; });
+const SLOT = 3.6;   // a house per 3.6 units along a row
+function house(x, z, i, yaw) {
+  const v = HOUSE[i];
+  return seeded('house', i, () => keyed(`house${i}`, () => {
+    const { w, wallH, roofH, wall, brick, roof, seed } = v, d = 3.2;
+    const node = boxFold({ w, d, wallH, roofH, overhang: 0.25, paper: H.paper, seed, print: { pxPerUnit: 30, effects: 1 },
+      paints: { front: paintFront(wall, { w, wallH, brick }), gable: paintGable(wall, brick), roof: paintRoof(roof) } });
+    const cw = w * 0.16, chH = roofH * 0.9;
+    const ch = makeCard(P2.shape.rect(cw, chH), { paper: H.paper, thickness: 0.08, edgeWidth: 0.06, back: 'kraft', seed: seed + 11, folds: ['bottom'], pxPerUnit: 24,
+      paint: (P) => { P.gradient('#a8553a', '#7e3e2c', 0.5); P.marks('brick', { color: '#3e1c12', alpha: 0.5, size: 0.14 }); P.draw((gg) => { gg.fillStyle = '#4a2a20'; gg.fillRect(P.box.x0 - 1, P.box.y1 - P.box.h * 0.14, P.box.w + 2, P.box.h * 0.14 + 1); }); } });
+    ch.position.set(w * 0.28, -roofH * 0.2, 0); node.userData.ridge.add(ch);
+    const h = H.popup(null, null, { node, height: wallH + roofH, x, z, yaw, solid: Math.min(w, d) * 0.62 });
+    H.glowing(h.group); h.chimney = { object: ch, offset: [0, chH * 1.02, 0] };
+    return h;
+  }));
+}
+const TREE_ART = (i) => memo(ART, 'tree' + i, () => seeded('tree', i, () => { const [leaf, acc] = TREE_TONES[i % 4], h = between(7.5, 8.5); return [P2.roughen(treeShape(h * 0.8, h), rnd), paintTree(leaf, acc)]; }));
+const PINE_ART = (i) => memo(ART, 'pine' + i, () => seeded('pine', i, () => { const h = between(8, 9); return [P2.roughen(pineShape(h * 0.55, h), rnd), paintPine]; }));
+const tree = (x, z, i, s = 1) => keyed(`tree${i}`, () => H.popup(...TREE_ART(i), { x, z, cross: true, sway: 0.7, scale: s }));
+const pine = (x, z, i, s = 1) => keyed(`pine${i}`, () => H.popup(...PINE_ART(i), { x, z, cross: true, sway: 0.4, scale: s }));
+// small things: a few variants of each kind
+const KINDS = { bush: 3, leafpile: 2, rock: 3, pumpkin: 2, bench: 1, bin: 1, hydrant: 1, lamp: 1, sign: 1, steps: 1, squirrel: 2, pigeon: 2, cat: 1, sternwheeler: 1, barge: 1 };
+const SMALL_ART = (kind, i) => memo(ART, kind + i, () => seeded(kind, i, () => K[kind]()));
+const small = (kind, i, o) => keyed(`${kind}${i}`, () => H.popup(...SMALL_ART(kind, i), o));
+// four hill sails (two per colour), each stamped stretched to its own size
+const HILL_W = 8, HILL_H = 6.5;
+const HILL_ART = (i) => memo(ART, 'hill' + i, () => seeded('hill', i, () => Array.from({ length: 4 }, (_, k) => {
+  const col = i < 2 ? C.hill : C.hillB;
+  const pts = P2.roughen(P2.shape.hill(rnd, { w: HILL_W * (1 - k * 0.1), h: HILL_H * (1 - k * 0.18), bumps: 2 }), rnd).map(([px, py]) => [px + (k - 1) * HILL_W * 0.08, py]);
+  const paint = (P) => { const c = P2.shade(col, -0.2 + k * 0.12); P.gradient(P2.shade(c, 0.08), P2.shade(c, -0.1), 0); P.felt(0.8); P.marks('tick', { color: P2.shade(c, -0.32), alpha: 0.3, size: 0.04, angle: 0.5 }); P.marks('dot', { color: pick([C.leafA, C.leafB, C.leafC]), alpha: 0.7, size: 0.035, density: 0.25 }); P.rim(); };
+  return { pts, paint, z: k * 0.5, seed: 700 + i * 13 + k };
+})));
+function hillock(x, z, i, w, h) {
+  return keyed(`hill${i}`, () => {
+    const inner = new H.THREE.Group(), node = new H.THREE.Group();
+    for (const L of HILL_ART(i)) { const m = makeCard(L.pts, { paint: L.paint, paper: H.paper, seed: L.seed, thickness: 0.08, edgeWidth: 0.08, pxPerUnit: 26 }); m.position.z = L.z; inner.add(m); }
+    inner.scale.set(w / HILL_W, h / HILL_H, 1); node.add(inner);
+    return H.popup(null, null, { node, height: h, x, z, solid: w * 0.35 });
   });
 }
-const tree = (x, z, s = 1) => { const [leaf, acc] = pick(TREE_TONES), h = between(7, 9) * s; return popup(P2.roughen(treeShape(h * 0.8, h), rnd), paintTree(leaf, acc), { x, z, cross: true, sway: 0.7 }); };
-const pine = (x, z) => { const h = between(7, 9.5); return popup(P2.roughen(pineShape(h * 0.55, h), rnd), paintPine, { x, z, cross: true, sway: 0.4 }); };
+const deckPaint = (P) => { P.gradient(P2.shade(C.asphalt, 0.08), P2.shade(C.asphalt, -0.08), 0); P.felt(0.6); P.marks('dot', { color: '#d8ccb2', alpha: 0.3, size: 0.03, density: 0.4 }); P.draw((gg) => { gg.fillStyle = '#f2c94a'; const { box } = P; for (let y = box.y0; y < box.y1; y += 0.9) gg.fillRect((box.x0 + box.x1) / 2 - 0.05, y, 0.1, 0.5); }); };
+const side = (deckH, arch) => (P) => {   // two parameters: the kit calls it per side card
+  const { box, U } = P;
+  P.gradient(P2.shade(C.gold, 0.12), P2.shade(C.gold, -0.12), 0); P.felt(0.7);
+  P.layer((gg) => {   // the truss: a top chord, verticals and alternating diagonals, cut in one darker layer
+    const n = Math.max(4, Math.round(box.w / 1.4)), top = (x) => deckH(x) + U * 0.5;
+    gg.lineWidth = U * 0.07; gg.lineCap = 'round'; gg.strokeStyle = P2.shade(C.gold, -0.22);
+    gg.beginPath(); for (let k = 0; k <= 40; k++) { const x = box.x0 + box.w * k / 40; (k ? gg.lineTo : gg.moveTo).call(gg, x, Math.min(box.y1 - U * 0.04, top(x))); } gg.stroke();
+    for (let k = 0; k <= n; k++) { const x = box.x0 + box.w * k / n; gg.beginPath(); gg.moveTo(x, deckH(x)); gg.lineTo(x, Math.min(box.y1, top(x))); gg.stroke();
+      if (k < n) { const x2 = box.x0 + box.w * (k + 1) / n, up = k % 2 === 0; gg.beginPath(); gg.moveTo(up ? x : x2, deckH(up ? x : x2)); gg.lineTo(up ? x2 : x, Math.min(box.y1, top(up ? x2 : x))); gg.stroke(); } }
+  }, P2.shade(C.gold, -0.22), { lip: 0.7, depth: 0.7 });
+  P.layer((gg) => { gg.beginPath(); for (let i = 0; i <= 48; i++) { const x = box.x0 + box.w * i / 48; (i ? gg.lineTo : gg.moveTo).call(gg, x, deckH(x) - U * 0.03); } for (let i = 48; i >= 0; i--) { const x = box.x0 + box.w * i / 48; gg.lineTo(x, deckH(x) + U * 0.08); } gg.closePath(); gg.fill(); }, C.goldDark, { lip: 0.6, depth: 0.7 });
+  P.marks('rivet', { color: P2.shade(C.gold, -0.45), alpha: 0.5, size: 0.04, density: 0.4 });
+  P.innerShade(P2.shade(C.gold, -0.6), { alpha: 0.3, blurPx: 10 });
+};
+const BRIDGE_SPANS = [11.5, 15];
+function bridgeAt(x, z, yaw, span) {
+  return keyed(`bridge${span}`, () => {
+    const node = bridge({ span, width: 3.4, railH: 1.6, paper: H.paper, seed: 91, arch: 0.7, paints: { deck: deckPaint, side }, print: { pxPerUnit: 30 } });
+    const br = H.popup(null, null, { node, height: 4, x, z, yaw, self: true });
+    br.deck = node;
+    return br;
+  });
+}
+const CAR_ART = () => P2.drawnPiece((g, i) => {
+  g.fillStyle = i('#2f6f8f'); D.poly(g, [[-1.25, 0.22], [1.25, 0.22], [1.3, 0.7], [0.75, 0.78], [0.45, 1.25], [-0.75, 1.25], [-1.05, 0.78], [-1.3, 0.7]]);
+  g.fillStyle = i('#e9e2cc'); D.poly(g, [[-0.66, 0.82], [-0.1, 0.82], [-0.1, 1.15], [-0.6, 1.15]]); D.poly(g, [[0.02, 0.82], [0.5, 0.82], [0.36, 1.15], [0.02, 1.15]]);
+  g.fillStyle = i('#f2c94a', 'print'); D.rect(g, 1.12, 0.48, 0.16, 0.12, 0.03); g.fillStyle = i('#d24a3a', 'print'); D.rect(g, -1.3, 0.48, 0.1, 0.12, 0.02);
+  g.fillStyle = i('#26303a'); D.ell(g, -0.72, 0.24, 0.26, 0.26); D.ell(g, 0.72, 0.24, 0.26, 0.26);
+  g.fillStyle = i('#c8c2b0', 'print'); D.ell(g, -0.72, 0.24, 0.1, 0.1); D.ell(g, 0.72, 0.24, 0.1, 0.1);
+}, { w: 2.7, h: 1.4, name: 'car' });
+const FOUNTAIN_ART = () => [P2.fromDrawing((g) => { D.rect(g, -0.3, 0, 0.6, 0.9, 0.08); D.rect(g, -0.16, 0.8, 0.32, 1.6); D.ell(g, 0, 2.9, 0.75, 0.9); D.ell(g, -0.7, 2.3, 0.5, 0.6); D.ell(g, 0.7, 2.3, 0.5, 0.6); }, { w: 2.6, h: 4.0, name: 'fountain' }),
+  (P) => { P.gradient('#f4f0e4', '#b9d6da', 0); P.felt(0.5); P.layer((g) => { D.rect(g, P.box.x0 - 1, P.box.y0, P.box.w + 2, P.box.h * 0.22); }, '#c9bba0', { lip: 0.8 }); P.marks('wave', { color: '#7fb0ba', alpha: 0.5, size: 0.06 }); P.rim(); }];
+const fountain = (x, z) => keyed('fountain', () => H.popup(...memo(ART, 'fountain', FOUNTAIN_ART), { x, z, cross: true, sway: 0.25 }));
 
-// ---- the world ------------------------------------------------------------------------------------------------------
-// The build prints a few hundred cards. When this page is framed by /play it shares the host page's thread, so the
-// build hands the thread back every ~12 ms (the host keeps scrolling and animating while the town prints).
-let slice = performance.now();
-const breathe = async () => { if (performance.now() - slice > 12) { await new Promise((r) => setTimeout(r, 0)); slice = performance.now(); } };
-async function buildWorld() {
-  // the bridge: a built span where the path crosses the river, with gold truss sides and an asphalt deck the hero walks
-  let bz = -6; for (let z = -30; z < 10; z += 0.1) if (Math.sign(pathX(z) - riverX(z)) !== Math.sign(pathX(z + 0.1) - riverX(z + 0.1))) { bz = z; break; }
-  {
-    const dxp = pathX(bz + 0.5) - pathX(bz - 0.5), dxr = riverX(bz + 0.5) - riverX(bz - 0.5);
-    const yawB = Math.atan2(dxp, 1), cross = Math.abs(Math.sin(yawB - Math.atan2(dxr, 1))), span = Math.min(16, 2 * 3.9 / Math.max(0.4, cross) + 1.8);
-    const deck = (P) => { P.gradient(P2.shade(C.asphalt, 0.08), P2.shade(C.asphalt, -0.08), 0); P.felt(0.6); P.marks('dot', { color: '#d8ccb2', alpha: 0.3, size: 0.03, density: 0.4 }); P.draw((gg) => { gg.fillStyle = '#f2c94a'; const { box } = P; for (let y = box.y0; y < box.y1; y += 0.9) gg.fillRect((box.x0 + box.x1) / 2 - 0.05, y, 0.1, 0.5); }); };
-    const side = (deckH, arch) => (P) => {   // two parameters: the kit calls it per side card
-      const { box, U } = P;
-      P.gradient(P2.shade(C.gold, 0.12), P2.shade(C.gold, -0.12), 0); P.felt(0.7);
-      P.layer((gg) => {   // the truss: a top chord, verticals and alternating diagonals, cut in one darker layer
-        const n = Math.max(4, Math.round(box.w / 1.4)), top = (x) => deckH(x) + U * 0.5;
-        gg.lineWidth = U * 0.07; gg.lineCap = 'round'; gg.strokeStyle = P2.shade(C.gold, -0.22);
-        gg.beginPath(); for (let k = 0; k <= 40; k++) { const x = box.x0 + box.w * k / 40; (k ? gg.lineTo : gg.moveTo).call(gg, x, Math.min(box.y1 - U * 0.04, top(x))); } gg.stroke();
-        for (let k = 0; k <= n; k++) { const x = box.x0 + box.w * k / n; gg.beginPath(); gg.moveTo(x, deckH(x)); gg.lineTo(x, Math.min(box.y1, top(x))); gg.stroke();
-          if (k < n) { const x2 = box.x0 + box.w * (k + 1) / n, up = k % 2 === 0; gg.beginPath(); gg.moveTo(up ? x : x2, deckH(up ? x : x2)); gg.lineTo(up ? x2 : x, Math.min(box.y1, top(up ? x2 : x))); gg.stroke(); } }
-      }, P2.shade(C.gold, -0.22), { lip: 0.7, depth: 0.7 });
-      P.layer((gg) => { gg.beginPath(); for (let i = 0; i <= 48; i++) { const x = box.x0 + box.w * i / 48; (i ? gg.lineTo : gg.moveTo).call(gg, x, deckH(x) - U * 0.03); } for (let i = 48; i >= 0; i--) { const x = box.x0 + box.w * i / 48; gg.lineTo(x, deckH(x) + U * 0.08); } gg.closePath(); gg.fill(); }, C.goldDark, { lip: 0.6, depth: 0.7 });
-      P.marks('rivet', { color: P2.shade(C.gold, -0.45), alpha: 0.5, size: 0.04, density: 0.4 });
-      P.innerShade(P2.shade(C.gold, -0.6), { alpha: 0.3, blurPx: 10 });
-    };
-    const br = popup(null, null, { node: bridge({ span, width: 3.4, railH: 1.6, paper: H.paper, seed: 91, arch: 0.7, paints: { deck, side } }), height: 4, x: riverX(bz), z: bz, yaw: yawB, self: true });
-    br.pivot.children[0].name = 'bridge'; walk.add(br.pivot.children[0]); mark(riverX(bz), bz, span / 2 + 1.4); H.spots.bridge = [riverX(bz), bz, yawB, span];
+// ---- the plan of a chunk: what stands where, from the fields and the chunk's seed (cheap: nothing is built) ---------
+const CH = 24;
+const BEHAVIOUR = { squirrel: 'shy', pigeon: 'peck', cat: 'pet' };
+const ORDER = ['bush', 'leafpile', 'rock', 'bench', 'bin', 'pumpkin', 'hydrant', 'squirrel', 'pigeon', 'cat'];
+const clear = (x, z, m = 0) => Math.abs(riverD(x, z)) > 4.2 + m && Math.abs(pathD(x, z)) > 1.9 + m;
+// a point on path k (or river k) at `along` units along it: from the unwarped line, then onto the warped one
+const TP = [-NP[1], NP[0]], TR = [-NR[1], NR[0]];
+const onLine = (q, n, t, period, k, along) => {
+  let x = t[0] * along + n[0] * period * k, z = t[1] * along + n[1] * period * k;
+  for (let it = 0; it < 5; it++) { const [gx, gz] = grad(q, x, z), o = q(x, z) - period * k, g2 = gx * gx + gz * gz; x -= gx * o / g2; z -= gz * o / g2; }
+  return [x, z];
+};
+const lineRange = (q, n, period, x0, z0) => { const vs = [[x0, z0], [x0 + CH, z0], [x0, z0 + CH], [x0 + CH, z0 + CH]].map(([x, z]) => (x * n[0] + z * n[1]) / period); return [Math.floor(Math.min(...vs) - 0.25), Math.ceil(Math.max(...vs) + 0.25)]; };
+const crossing = (i, k) => {   // where river i meets path k: Newton on both fields at once
+  const det = NR[0] * NP[1] - NR[1] * NP[0];
+  let x = (PR * i * NP[1] - PP * k * NR[1]) / det, z = (NR[0] * PP * k - NP[0] * PR * i) / det;
+  for (let it = 0; it < 8; it++) {
+    const [a, b] = grad(qR, x, z), [c, d] = grad(qP, x, z), f = qR(x, z) - PR * i, g = qP(x, z) - PP * k, D2 = a * d - b * c;
+    x -= (d * f - b * g) / D2; z -= (a * g - c * f) / D2;
   }
-  walk.block((x, z) => riverDist(x, z) < 3.2);
-
-  // the hill town: three rows of rowhouses along the far bank's streets, each row deeper and higher-feeling, with
-  // nested hill sails behind and between them, city steps climbing between rows, an incline at the east end
-  rnd = P2.rng(301);
-  const WALLS = [[C.brick, true], [C.brickB, true], [C.brickC, true], [C.siding, false], [C.sidingB, false], [C.brick, true]];
-  let seed = 500;
-  for (const [rz, x1] of [[-12.5, 30], [-19.5, 34], [-26.5, 38]]) {
-    for (let x = riverX(rz) + 5.5; x < x1;) {
-      await breathe();
-      const w = between(3, 3.8), z = rz + (rnd() - 0.5) * 0.4;
-      if (riverDist(x, z) > 4.6 && pathDist(x, z) > 2.6) {
-        const [wall, brick] = pick(WALLS);
-        rowhouse(x, z, { w, d: 3.2, wallH: between(4.2, 5.4), roofH: between(1.1, 1.6), wall, brick, roof: rnd() < 0.7 ? C.slate : C.slateB, yaw: -0.08 + (rnd() - 0.5) * 0.06, seed: seed += 17 });
-        mark(x, z, 2.6);
-      }
-      x += w + 0.12;
+  return [x, z];
+};
+function plan(cx, cz) {
+  const x0 = cx * CH, z0 = cz * CH, out = [], R = P2.rng(hashI(cx, cz, 7));
+  const inChunk = (x, z) => x >= x0 && x < x0 + CH && z >= z0 && z < z0 + CH;
+  const put = (x, z, make, r = 2) => out.push({ x, z, r, make });
+  // bridges where a path crosses a river
+  const [i0, i1] = lineRange(qR, NR, PR, x0, z0), [k0, k1] = lineRange(qP, NP, PP, x0, z0);
+  for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
+    const [x, z] = crossing(i, k); if (!inChunk(x, z)) continue;
+    const [gx, gz] = grad(qP, x, z), [rx, rz] = grad(qR, x, z), t = gz > 0 ? [gz, -gx] : [-gz, gx];   // the path's direction, toward the camera
+    const cross = Math.abs(gx * rz - gz * rx) / Math.hypot(gx, gz) / Math.hypot(rx, rz), span = 2 * 3.9 / Math.max(0.4, cross) + 1.8 <= 11.5 ? 11.5 : 15;
+    put(x, z, () => bridgeAt(x, z, Math.atan2(t[0], t[1]), span), 8);
+  }
+  // along the paths: lamps every 16 units, sides in turn; a bench now and then
+  for (let k = k0; k <= k1; k++) {
+    const a0 = Math.floor(Math.min(...[[x0, z0], [x0 + CH, z0], [x0, z0 + CH], [x0 + CH, z0 + CH]].map(([x, z]) => x * TP[0] + z * TP[1])) / 16) - 2;
+    for (let m = a0; m < a0 + 8; m++) {
+      const [px, pz] = onLine(qP, NP, TP, PP, k, m * 16), [gx, gz] = grad(qP, px, pz), gl = Math.hypot(gx, gz), side = m & 1 ? 1 : -1;
+      const x = px + gx / gl * 2.3 * side, z = pz + gz / gl * 2.3 * side;
+      if (!inChunk(x, z) || Math.abs(riverD(x, z)) < 6) continue;
+      put(x, z, () => { const l = small('lamp', 0, { x, z, scale: 1.2 }); H.glowing(l.group); return l; }, 1);
+      if (region(x, z) < TOWN && hashI(k, m, 3) % 3 === 0) { const bx = px - gx / gl * 2.4 * side, bz = pz - gz / gl * 2.4 * side; put(bx, bz, () => small('bench', 0, { x: bx, z: bz, yaw: side > 0 ? 0.5 : -0.5, scale: 1.3 }), 1); }
     }
   }
-  for (const [x, z, o] of [[8, -16.5, { w: 7, h: 5.5 }], [24, -16.5, { w: 8, h: 6, col: C.hillB }], [0, -23.5, { w: 7, h: 6.5, col: C.hillB }], [18, -23.5, { w: 8, h: 6.5 }], [8, -31, { w: 9, h: 7 }], [28, -31, { w: 9, h: 7.5, col: C.hillB }]]) { await breathe(); hillock(x, z, o); }
-  for (const [x, z] of [[13, -16], [5, -23]]) { if (free(x, z, -1)) { popup(...K.steps(), { x, z, yaw: -0.1, scale: 1.4 }); mark(x, z, 1.8); } }
-  incline(15, -7.5); mark(15, -7.5, 5.8);
-  // a small square between the bridge foot and the first row: street trees, a bench, a lamp
-  for (const [x, z] of [[6.5, -6.5], [23, -8], [27, -4]]) if (free(x, z, 0.5)) { tree(x, z, 0.9); mark(x, z, 2.4); }
-  for (const [x, z, kinds] of [[9.5, -3.5, ['bush', 'bench', 'pigeon', 'pigeon']], [22, -3, ['leafpile', 'bin', 'squirrel']]]) { group(x, z, kinds, 0.9); mark(x, z, 2.6); }
-  // the far hills at the top edge: three stepped sails with a row of tiny houses printed on them
-  for (const [hx, hz] of [[-26, -40], [20, -46], [-2, -48]]) { for (let k = 0; k < 3; k++) popup(...K.hill(k, k % 2 ? C.hillB : C.hill), { x: hx + (k - 1) * 0.9, z: hz + k * 1.4 }); mark(hx, hz + 1.4, 7); }
-  // street life on the far bank: lamps, a sign, a hydrant at the corner by the bridge foot
-  { const z = bz - 4, x = pathX(z) + 2.2; popup(...K.sign(), { x, z, yaw: -0.3, scale: 1.2 }); mark(x, z, 1.2); }
-  for (const z of [-11, -19.5]) { const x = pathX(z) - 2.1; if (free(x, z, -1)) { const l = popup(...K.lamp(), { x, z, scale: 1.2 }); H.glowing(l.group); H.lamp(x, 3.8, z + 0.3, 0.7, 9); mark(x, z, 1); } }
-  { const z = -13, x = pathX(z) + 2.4; popup(...K.hydrant(), { x, z, scale: 1.3 }); mark(x, z, 1); }
-
-  // the near bank: a park on the point, the fountain, benches and lamps along the path
-  {
-    const { x, z, r } = FOUNTAIN;
-    const spray = P2.fromDrawing((g) => { D.rect(g, -0.3, 0, 0.6, 0.9, 0.08); D.rect(g, -0.16, 0.8, 0.32, 1.6); D.ell(g, 0, 2.9, 0.75, 0.9); D.ell(g, -0.7, 2.3, 0.5, 0.6); D.ell(g, 0.7, 2.3, 0.5, 0.6); }, { w: 2.6, h: 4.0, name: 'fountain' });
-    popup(spray, (P) => { P.gradient('#f4f0e4', '#b9d6da', 0); P.felt(0.5); P.layer((g) => { D.rect(g, P.box.x0 - 1, P.box.y0, P.box.w + 2, P.box.h * 0.22); }, '#c9bba0', { lip: 0.8 }); P.marks('wave', { color: '#7fb0ba', alpha: 0.5, size: 0.06 }); P.rim(); }, { x, z, cross: true, sway: 0.25 });
-    mark(x, z, r * 1.35); walk.block((px, pz) => Math.hypot(px - x, (pz - z) / 0.9) < r * 1.05);
+  // boats drifting on the rivers, one every 60 units or so
+  for (let i = i0; i <= i1; i++) for (let m = Math.floor((x0 * TR[0] + z0 * TR[1]) / 60) - 2, e = m + 4; m <= e; m++) {
+    if (hashI(i, m, 5) % 2) continue;
+    const [x, z] = onLine(qR, NR, TR, PR, i, m * 60 + 17); if (!inChunk(x, z) || Math.abs(pathD(x, z)) < 12) continue;
+    const kind = hashI(i, m) % 3 ? 'barge' : 'sternwheeler';
+    put(x, z, () => { const b = small(kind, 0, { x: x + 0.4, z, scale: kind === 'barge' ? 1.3 : 1.4, sway: 0.2 }); b.float = true; return b; }, 3);
   }
-  for (const [z, d] of [[0.5, -2.3], [-3.8, 2.4]]) { const x = pathX(z) + d; popup(...K.bench(), { x, z, yaw: d > 0 ? -0.6 : 0.5, scale: 1.3 }); mark(x, z, 1.8); }
-  for (const z of [2.2, -2]) { const x = pathX(z) + (z > 0 ? 2.1 : -2.1); const l = popup(...K.lamp(), { x, z, scale: 1.2 }); H.glowing(l.group); H.lamp(x, 3.8, z + 0.3, 0.7, 9); mark(x, z, 1); }
-  // the river's traffic: a sternwheeler and a coal barge drifting in the channel
-  for (const [z, kind, sc] of [[-14, 'sternwheeler', 1.4], [3, 'barge', 1.3]]) LIFE.floaters.push([popup(...K[kind](), { x: riverX(z) + 0.4, z, scale: sc, sway: 0.2 }), 0.4]);
-
-  // the hero
-  const doll = student(), hero = popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 });
-  H.setHero(hero, { stride: doll.userData.stride }); mark(HERO_AT[0], HERO_AT[1], 2.4);
-
-  // the fill: woods of autumn trees, groups of 4-7 different small things, clearings; only where the camera can see
-  rnd = P2.rng(202);
-  const cellSeed = (gx, gz, salt) => (Math.imul(Math.round(gx * 10), 73856093) ^ Math.imul(Math.round(gz * 10), 19349663) ^ Math.imul(salt, 83492791)) >>> 0;
-  const lush = (x, z) => 0.5 + 0.26 * Math.sin(x * 0.13 + 1.1) * Math.sin(z * 0.15 + 2.3) + 0.16 * Math.sin(x * 0.21 + z * 0.15 + 0.4);
-  const placed = [], trees = [];
-  const DRESS = ['bush', 'bush', 'leafpile', 'rock', 'pumpkin', 'pumpkin', 'bin', 'hydrant', 'bench', 'squirrel', 'squirrel', 'pigeon', 'pigeon', 'cat'];
-  const CAP = { squirrel: 4, pigeon: 4, cat: 2, bin: 2, hydrant: 2, bench: 2 }, used = {};
-  const kindsFor = (n) => { const out = []; for (let guard = 0; out.length < n && guard < 60; guard++) { const k = DRESS[Math.floor(rnd() * DRESS.length)]; if (!out.includes(k) && (used[k] || 0) < (CAP[k] ?? Infinity)) { out.push(k); used[k] = (used[k] || 0) + 1; } } return out; };
-  const corridor = (x, z) => z > HERO_AT[1] - 1 && z < HERO_AT[1] + 16 && Math.abs(x - HERO_AT[0]) < 6 + (z - HERO_AT[1]) * 0.35;
-  const fill = async (see) => { for (let gz = -40; gz <= 16; gz += 3.2) for (let gx = -46; gx <= 46; gx += 3.2) {
-    await breathe();
-    rnd = P2.rng(cellSeed(gx, gz, 19));
-    const x = gx + (rnd() - 0.5) * 2.6, z = gz + (rnd() - 0.5) * 2.6, l = lush(x, z), far = sideOf(x, z) > 0;
-    if (!see(x, z, 0.12, 4) || l < 0.3 || placed.some(([px, pz]) => Math.hypot(x - px, z - pz) < 3.0)) continue;
-    placed.push([x, z]);
-    if (l > 0.46 && free(x, z, 1.4) && !corridor(x, z) && trees.every(([tx, tz]) => Math.hypot(x - tx, z - tz) > 4.2)) { trees.push([x, z]); (far && rnd() < 0.35 ? pine : tree)(x, z); }
-    else if (free(x, z, 0.9)) group(x, z, kindsFor(3 + Math.floor(rnd() * 3)), 1.1);
-  } };
-  await fill(H.inFrame);
-  // big blurred trees across the bottom edge sell the miniature scale
-  rnd = P2.rng(303);
-  for (const [sx, dz, s] of [[-1.05, 5.5, 1.9], [0.95, 7, 2.0], [0.2, 8.5, 1.6]]) { const p = H.groundAt(sx, -1); if (p && riverDist(p.x, p.z + dz) > 4) tree(p.x, p.z + dz, s); }
-  const ring = (x, z, m, y) => H.inReach(x, z, 0.02, y) && !H.inFrame(x, z, m, y);
-  RES = 0.75; await fill(ring); RES = 1;
+  // the town: rows of rowhouses along its streets (a row every 7 units, a house every 3.6), a lamp now and then
+  for (let rz = Math.ceil(z0 / ROW) * ROW; rz < z0 + CH; rz += ROW) for (let s = Math.ceil(x0 / SLOT); s * SLOT < x0 + CH; s++) {
+    const x = s * SLOT + SLOT / 2, z = rz + ((hashI(s, rz, 1) % 100) / 100 - 0.5) * 0.4, reg = region(x, z);
+    if (reg < TOWN + ((hashI(s, rz, 2) % 100) / 100) * 0.08) continue;
+    if (Math.abs(riverD(x, z - 1.6)) < 6 || Math.abs(pathD(x, z - 1.6)) < 4.2 || Math.abs(pathD(x, z + 1.7)) < 2.6) continue;
+    const i = hashI(s, rz, 4) % 8, yaw = -0.04 + ((hashI(s, rz, 6) % 100) / 100) * 0.08;
+    put(x, z, () => house(x, z, i, yaw), 2.6);
+    if (s % 5 === 0 && clear(x + 1.8, rz + 2.8, -1)) put(x + 1.8, rz + 2.8, () => { const l = small('lamp', 0, { x: x + 1.8, z: rz + 2.8, scale: 1.2 }); H.glowing(l.group); return l; }, 1);
+  }
+  // the rest: woods (trees and pines, the odd group), meadows (a tree here and there, groups, benches, a fountain, hill
+  // sails), on a jittered 3.2 grid
+  for (let gz = Math.floor(z0 / 3.2) * 3.2; gz < z0 + CH; gz += 3.2) for (let gx = Math.floor(x0 / 3.2) * 3.2; gx < x0 + CH; gx += 3.2) {
+    const r = P2.rng(hashI(gx, gz, 19)), x = gx + 1.6 + (r() - 0.5) * 2.4, z = gz + 1.6 + (r() - 0.5) * 2.4, reg = region(x, z), roll = r();
+    if (!inChunk(x, z) || reg > TOWN - 0.08) continue;
+    if (reg < WOODS) {
+      if (roll < 0.58 && clear(x, z, 1.4)) { const p = r() < 0.35, i = Math.floor(r() * (p ? 3 : 6)), s = 0.88 + r() * 0.22; put(x, z, () => (p ? pine : tree)(x, z, i, s), 2); }
+      else if (roll < 0.75 && clear(x, z, 0.9)) { const kinds = pickKinds(r, ['bush', 'bush', 'rock', 'leafpile', 'squirrel', 'pumpkin'], 3); put(x, z, () => group(x, z, kinds, 1.05), 2.5); }
+    } else {
+      if (roll < 0.11 && clear(x, z, 1.4)) { const i = Math.floor(r() * 6), s = 0.88 + r() * 0.22; put(x, z, () => tree(x, z, i, s), 2); }
+      else if (roll < 0.3 && clear(x, z, 0.9)) { const kinds = pickKinds(r, ['bush', 'bush', 'leafpile', 'rock', 'pumpkin', 'pumpkin', 'bench', 'bin', 'pigeon', 'pigeon', 'cat', 'squirrel', 'hydrant'], 3 + Math.floor(r() * 3)); put(x, z, () => group(x, z, kinds, 1.1), 2.5); }
+      else if (roll < 0.312 && clear(x, z, 4)) { const i = Math.floor(r() * 4), w = 7 + r() * 3; put(x, z, () => hillock(x, z, i, w, w * 0.8), 4); }
+      else if (roll < 0.316 && clear(x, z, 3.5)) put(x, z, () => fountain(x, z), 3);
+    }
+  }
+  return out;
+}
+function pickKinds(r, from, n) { const out = []; for (let g = 0; out.length < n && g < 40; g++) { const k = from[Math.floor(r() * from.length)]; if (!out.includes(k)) out.push(k); } return out; }
+function group(x, z, kinds, size = 1) {
+  kinds = kinds.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+  const made = [];
+  clusterLayout(x, z, { n: kinds.length, size: size * 5, seed: hashI(x, z) & 1023 }).forEach((c, i) => {
+    if (!clear(c.x, c.z, 0.2)) return;
+    const kind = kinds[i], big = { bench: 1.25, bin: 1.25, hydrant: 1.3, pumpkin: 1.6 }[kind] || 1;
+    const h = small(kind, hashI(c.x, c.z) % KINDS[kind], { x: c.x, z: c.z, yaw: c.yaw, scale: c.scale * size * big * (BEHAVIOUR[kind] ? 1.5 : 1), sway: kind === 'bush' ? 0.5 : 0 });
+    if (BEHAVIOUR[kind]) h.behaviour = BEHAVIOUR[kind];
+    made.push(h);
+  });
+  return made;
 }
 
-if (flags.TEST) { tree(-3, -8); rowhouse(6, -10, { seed: 3 }); popup(...K.pumpkin(), { x: 0, z: -3, scale: 1.4 }); const d = student(); H.setHero(popup(null, null, { node: d, height: 3.1, x: 2, z: -4, scale: 1.25 }), { stride: d.userData.stride }); }
-else await buildWorld();
+// ---- the start: the first bridge, the hero on the path just before it, the car further along -------------------
+const [BX, BZ] = crossing(0, 0);
+const START_ALONG = BX * TP[0] + BZ * TP[1] + 11 * Math.sign(TP[1]);   // a little before the bridge, toward the camera
+const HERO_AT = onLine(qP, NP, TP, PP, 0, START_ALONG);
+HERO_AT[0] -= 0.8;
+const CAR = { h: null, a: START_ALONG + 26, dir: -1, wait: 0, lo: START_ALONG - 60, hi: START_ALONG + 60 };
 
-// ---- a living world: leaves in the trees' colours, pigeons crossing, chimney smoke, cloud shadows, creatures -----
-if (!flags.TEST) {
-  const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 41, wind: [0.9, 0.4] });
-  life.fallers({ count: 55, cut: 'leaf', colors: [C.leafA, C.leafB, C.leafC, C.leafD], size: [0.2, 0.3], land: 9 });
-  life.flock({ size: 6, height: 3.6, colors: ['#9a9ea8', '#b8bcc4'] });
-  life.puffs({ at: CHIMNEYS.filter((_, i) => i % 3 === 0), perEmitter: 3, life: 4.5, rise: 0.45, size: [0.2, 0.45], colors: ['#efe6d4', '#e6dcc8'] });
-  life.cloudShadows({ count: 3 });
-  for (const [h, roam] of LIFE.floaters) life.critter(h.group, { behaviour: 'float', roam });
-  for (const [h, behaviour] of LIFE.creatures) life.critter(h.group, { behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 });
-  life.reset(H.target);
-  H.onStep((t, dt) => life.update(dt, H.target));
-  H.onRestart(() => life.reset(H.target));
+// ---- the baked prints (baked/): every keyed print as one atlas, loaded instead of printed ----------------------------
+async function loadBaked() {
+  if (BAKING || Q.has('nobake')) return;
+  try {
+    const base = new URL('./baked/', import.meta.url), man = await (await fetch(new URL('manifest.json', base))).json();
+    const tex = await Promise.all(man.atlases.map(async (f) => {
+      const img = new Image(); img.src = new URL(f, base).href; await img.decode();
+      const t = new H.THREE.Texture(img); t.colorSpace = H.THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+    }));
+    BAKE.prints = new Map(Object.entries(man.prints).map(([k, p]) => [k, { tex: tex[p.a], rect: p.r, mean: p.mean, box: p.box, glow: p.g ? { tex: tex[p.g.a], rect: p.g.r } : null }]));
+  } catch (e) { console.warn('papercraft: no baked prints, printing at runtime', e); }
 }
+await loadBaked();
+const BAKED_PRINTS = new Map();
+if (BAKING) BAKE.record = (key, p) => BAKED_PRINTS.set(key, p);   // ?bake: every print made from here on is collected
+
+// ---- the ground: one sheet that follows the camera, drawn by GROUND_GLSL from the fields -------------------------
+const ground = (() => {
+  const { THREE } = H, lin = (hex) => new THREE.Color(hex);
+  const u = { gGround: C.ground, gWash: C.wash, gWarm: C.washWarm, gPark: C.park, gWoods: '#a59a68', gTown: '#d8caa4', gStreet: '#e4d2ac', gBank: '#efe3c4', gRiver: C.river,
+    gDeep: C.riverDeep, gFoam: C.foam, gPath: C.path, gPathHi: '#faf0d6', gFringe: '#f7efdc', gLeafA: C.leafA, gLeafB: C.leafB, gLeafC: C.leafC, gTick: '#7c7a48' };
+  const uniforms = Object.fromEntries(Object.entries(u).map(([k, v]) => [k, { value: lin(v) }]));
+  const m = paperMaterial({ map: H.paper.map }), paper = m.onBeforeCompile;
+  m.onBeforeCompile = (sh) => {
+    paper(sh); Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGW;\n' + GROUND_GLSL)
+      .replace('#include <map_fragment>', 'diffuseColor.rgb *= groundColor( vGW ) * texture2D( map, vGW / 6.0 ).rgb;');
+  };
+  m.customProgramCacheKey = () => 'papercraft-ground';
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), m);
+  sheet.rotation.x = -Math.PI / 2; sheet.receiveShadow = true; H.scene.add(sheet);
+  return sheet;
+})();
+
+// ---- building, folding and dropping pieces --------------------------------------------------------------------------
+// A piece is built when it comes near (nearest first, a few ms a frame), folds up when the hero or the car comes within
+// reach and back down when they have gone, is hidden while out of view (nothing to draw or shadow), and is dropped
+// with its chunk when the walk has left it behind. Everything it was stamped from stays cached.
+const live = new Map();   // top-level hinge -> { kids, dx, dz, r, up, chunk }
+const byGroup = new Map(), chunks = new Map();
+let life = null;
+function adopt(h, chunk) {
+  byGroup.set(h.group, h);
+  let o = h.group.parent, owner = null;
+  while (o && !owner) { owner = byGroup.get(o) || null; o = o.parent; }
+  if (owner) { const t = live.get(owner); if (t) { t.kids.push(h); if (t.up) H.fold(h, true, 0.3); } return; }
+  const box = new H.THREE.Box3().setFromObject(h.group), c = box.getCenter(new H.THREE.Vector3());
+  live.set(h, { kids: [], dx: c.x - h.group.position.x, dz: c.z - h.group.position.z, r: Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2, up: false, chunk });
+  if (h.float && life) chunk.critters.push(life.critter(h.group, { behaviour: 'float', roam: 0.4 }));
+  if (h.behaviour && life) chunk.critters.push(life.critter(h.group, { behaviour: h.behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 }));
+  if (h.deck) { H.walk.add(h.deck); chunk.surfaces.push(h.deck); }
+}
+function buildPiece(chunk, e) {
+  e.built = true;
+  const n = H.hinges.length, ns = H.walk.solids.length;
+  e.make();
+  for (let i = n; i < H.hinges.length; i++) { chunk.hinges.push(H.hinges[i]); adopt(H.hinges[i], chunk); }
+  for (let i = ns; i < H.walk.solids.length; i++) chunk.solids.push(H.walk.solids[i]);
+}
+function dropChunk(chunk) {
+  const dead = new Set(chunk.hinges), solids = new Set(chunk.solids), decks = new Set(chunk.surfaces);
+  for (const h of chunk.hinges) {
+    h.group.removeFromParent(); live.delete(h); byGroup.delete(h.group);
+    h.group.traverse((o) => { if (o.isMesh && !o.userData.cached) [].concat(o.material).forEach((m) => m.dispose()); });   // per-piece clones only
+  }
+  for (const k of chunk.critters) life?.remove(k);
+  const prune = (arr, gone) => { for (let i = arr.length - 1; i >= 0; i--) if (gone.has(arr[i])) arr.splice(i, 1); };
+  prune(H.hinges, dead); prune(H.walk.solids, solids); prune(H.walk.items, decks);
+  chunks.delete(chunk.key);
+}
+const LOAD = 66, DROP = 100;
+function stream(cx0, cz0, all = false) {   // plan the chunks round (cx0, cz0); drop the far ones
+  const n = Math.ceil(LOAD / CH);
+  for (let cz = Math.floor(cz0 / CH) - n; cz <= Math.floor(cz0 / CH) + n; cz++) for (let cx = Math.floor(cx0 / CH) - n; cx <= Math.floor(cx0 / CH) + n; cx++) {
+    const key = cx + ',' + cz, mx = cx * CH + CH / 2, mz = cz * CH + CH / 2;
+    if (chunks.has(key) || Math.hypot(mx - cx0, mz - cz0) > LOAD + CH * 0.7) continue;
+    chunks.set(key, { key, mx, mz, todo: plan(cx, cz), hinges: [], solids: [], surfaces: [], critters: [] });
+  }
+  for (const c of [...chunks.values()]) if (Math.hypot(c.mx - cx0, c.mz - cz0) > DROP) dropChunk(c);
+}
+
+// the start: the chunks round the hero, and everything within 30 units of him built before the first frame
+const doll = keyed('hero', () => student());
+const hero = keyed('hero-hinge', () => H.popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 }));
+H.setHero(hero, { stride: doll.userData.stride });
+CAR.h = keyed('car', () => H.popup(...memo(ART, 'car', CAR_ART), { x: HERO_AT[0], z: HERO_AT[1] - 20, scale: 1.25 }));
+H.walk.block((x, z) => Math.abs(riverD(x, z)) < 3.2);   // the water (a bridge deck is a surface over it)
+if (BAKING) await bakeAll();
+stream(HERO_AT[0], HERO_AT[1]);
+for (const c of chunks.values()) for (const e of c.todo) if (!e.built && Math.hypot(e.x - HERO_AT[0], e.z - HERO_AT[1]) < 30) buildPiece(c, e);
+
+// ---- a living world: leaves in the trees' colours, pigeons crossing, chimney smoke, cloud shadows, creatures -------
+const SMOKE = 10, HIDE = new H.THREE.Object3D(); HIDE.position.y = -80; H.scene.add(HIDE);
+const chimneys = Array.from({ length: SMOKE }, () => ({ object: HIDE, offset: [0, 0, 0] }));
+life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 41, wind: [0.9, 0.4] });
+life.fallers({ count: 55, cut: 'leaf', colors: [C.leafA, C.leafB, C.leafC, C.leafD], size: [0.2, 0.3], land: 9 });
+life.flock({ size: 6, height: 3.6, colors: ['#9a9ea8', '#b8bcc4'] });
+life.puffs({ at: chimneys, perEmitter: 3, life: 4.5, rise: 0.45, size: [0.12, 0.3], colors: ['#efe6d4', '#e6dcc8'] });
+life.cloudShadows({ count: 3 });
+life.reset(H.target);
+H.onStep((t, dt) => life.update(dt, H.target));
+for (const c of chunks.values()) for (const h of c.hinges) { const t = live.get(h); if (!t) continue; if (h.float) c.critters.push(life.critter(h.group, { behaviour: 'float', roam: 0.4 })); if (h.behaviour) c.critters.push(life.critter(h.group, { behaviour: h.behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 })); }
 
 H.start();
-requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ papercraft: 'ready' }, location.origin)));
-// the page around the world (bryan-yung.com/play) holds the clock while the town's card is off to the side: this frame
-// shares that page's thread, so a town nobody is looking at should not keep rendering
-addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.papercraft === 'run') { if (e.data.run) window.__papercraft.resume(); else window.__papercraft.step(0); } });
+
+// ---- every frame: the camera on the hero, the car, streaming, folding, smoke --------------------------------------
+{
+  const { THREE } = H, REACH = 8.5, LETGO = 11, BUDGET = 3;
+  H.fold(H.hero, true, 0.2); H.fold(CAR.h, true, 0.2);
+  // the camera keeps the hero in the middle of the frame: its target eases after him (critically damped), a little
+  // ahead of where he is walking; the key light's shadow box follows
+  const cam = { x: HERO_AT[0], z: HERO_AT[1], vx: 0, vz: 0, lx: 0, lz: 0, px: HERO_AT[0], pz: HERO_AT[1] };
+  const damp = (x, v, to, k, dt) => { const w = 2 / k, e = Math.exp(-w * dt), d = x - to, t = (v + w * d) * dt; return [to + (d + t) * e, (v - w * t) * e]; };
+  H.cameraController = (time, dt, { camera, target, post, lights, fitShadow, shadowAt, view }) => {
+    const p = H.hero.group.position, sp = Math.hypot(p.x - cam.px, p.z - cam.pz) / Math.max(dt, 1e-3);
+    if (sp > 0.2) { cam.lx += ((p.x - cam.px) / dt * 0.35 - cam.lx) * Math.min(1, dt * 2); cam.lz += ((p.z - cam.pz) / dt * 0.35 - cam.lz) * Math.min(1, dt * 2); }
+    else { cam.lx *= Math.exp(-dt * 1.5); cam.lz *= Math.exp(-dt * 1.5); }
+    cam.px = p.x; cam.pz = p.z;
+    [cam.x, cam.vx] = damp(cam.x, cam.vx, p.x + cam.lx, 0.45, dt); [cam.z, cam.vz] = damp(cam.z, cam.vz, p.z + cam.lz, 0.45, dt);
+    target.set(cam.x, 1.2 + p.y * 0.5, cam.z);
+    const yaw = THREE.MathUtils.degToRad(view.yaw + Math.sin(time * 0.21) * 0.5), pit = THREE.MathUtils.degToRad(view.pitch + Math.sin(time * 0.17) * 0.3);
+    camera.position.set(target.x + Math.sin(yaw) * Math.cos(pit) * view.dist, target.y + Math.sin(pit) * view.dist, target.z + Math.cos(yaw) * Math.cos(pit) * view.dist);
+    camera.lookAt(target);
+    post.focus.set(p.x, p.y + 1.2, p.z);
+    ground.position.set(Math.round(target.x / 4) * 4, 0, Math.round(target.z / 4) * 4);
+    if (target.distanceTo(shadowAt) > 2) { shadowAt.copy(target); fitShadow(lights, shadowAt); }
+  };
+  let scan = 0, want = [], smokeT = 0;
+  const near = [];
+  const set = (h, t, up, delay) => { t.up = up; if (up) h.group.visible = true; H.fold(h, up, delay); t.kids.forEach((k, i) => H.fold(k, up, delay + (up ? 0.25 : 0) + i * 0.05)); };
+  const look = () => {
+    const T = H.target;
+    stream(T.x, T.z);
+    want = [];
+    for (const c of chunks.values()) { c.todo = c.todo.filter((e) => !e.built); for (const e of c.todo) want.push([c, e, Math.hypot(e.x - T.x, e.z - T.z)]); }
+    want.sort((a, b) => a[2] - b[2]);
+    for (const [h, t] of live) { const vis = t.up || H.inFrame(h.group.position.x + t.dx, h.group.position.z + t.dz, 0.35, 4); if (h.group.visible !== vis) h.group.visible = vis; }
+  };
+  H.onStep((time, dt) => {
+    if ((scan -= dt) <= 0) { scan = 0.25; look(); }
+    for (const t0 = performance.now(); want.length && performance.now() - t0 < BUDGET;) { const [c, e] = want.shift(); if (!e.built && chunks.has(c.key)) buildPiece(c, e); }
+    // the car: along its path at a gentle pace, a pause at each end, waiting when the hero is in its way
+    {
+      const g = CAR.h.group, hp = H.hero.group.position;
+      const [cx, cz] = onLine(qP, NP, TP, PP, 0, CAR.a), [nx, nz] = onLine(qP, NP, TP, PP, 0, CAR.a + CAR.dir * 0.5);
+      const dx = nx - cx, dz = nz - cz, dl = Math.hypot(dx, dz) || 1, ahead = ((hp.x - cx) * dx + (hp.z - cz) * dz) / dl;
+      if (CAR.wait > 0) CAR.wait -= dt;
+      else if (!(ahead > 0 && ahead < 3.4 && Math.abs(pathD(hp.x, hp.z)) < 1.7)) {
+        CAR.a += CAR.dir * dt * 3;
+        if (CAR.a < CAR.lo || CAR.a > CAR.hi) { CAR.a = Math.min(CAR.hi, Math.max(CAR.lo, CAR.a)); CAR.dir *= -1; CAR.wait = 2.5; }
+      }
+      const s = H.walk.surface(cx, cz);
+      let yaw = Math.atan2(-dz, dx), flip = 1;
+      if (Math.cos(yaw) < 0) { yaw += Math.PI; flip = -1; }   // keep the printed side to the camera: mirror instead of turning round
+      g.position.set(cx, (s ? s.y : 0) + 0.03, cz); g.rotation.y = yaw;
+      const card = CAR.h.pivot.children[0]; card.scale.x = Math.abs(card.scale.x) * flip;
+    }
+    near.length = 0; near.push(H.hero.group.position, CAR.h.group.position);
+    for (const [h, t] of live) {
+      const x = h.group.position.x + t.dx, z = h.group.position.z + t.dz;
+      let d = Infinity; for (const p of near) d = Math.min(d, Math.hypot(p.x - x, p.z - z) - t.r * 0.6);
+      if (!t.up && d < REACH) set(h, t, true, Math.max(0, d) * 0.035);
+      else if (t.up && d > LETGO) set(h, t, false, 0);
+    }
+    // smoke from the chimneys of the standing houses nearest the hero (not the ones between him and the camera: the
+    // lens would blow their smoke up into white discs)
+    if ((smokeT -= dt) <= 0) {
+      smokeT = 0.5;
+      const hp = H.hero.group.position, up = [];
+      for (const [h, t] of live) if (h.chimney && t.up && h.p > 0.9 && h.group.position.z < hp.z + 2) up.push([Math.hypot(h.group.position.x - hp.x, h.group.position.z - hp.z), h.chimney]);
+      up.sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < SMOKE; i++) chimneys[i] = up[i] ? up[i][1] : { object: HIDE, offset: [0, 0, 0] };
+    }
+  });
+}
+requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ papercraft: 'ready' }, '*')));
+// the page around the world (bryan-yung.com/play) holds the clock while the town is out of sight
+addEventListener('message', (e) => { if (e.source === parent && e.data?.papercraft === 'run') { if (e.data.run) window.__papercraft.resume(); else window.__papercraft.step(0); } });
+
+// ---- the bake (?bake): build one of every keyed piece, pack every print into atlases, hand them to the bake script --
+async function bakeAll() {
+  const prints = BAKED_PRINTS, ns = H.walk.solids.length;
+  const made = [];
+  for (let i = 0; i < 8; i++) made.push(house(0, 0, i, 0));
+  for (let i = 0; i < 6; i++) made.push(tree(0, 0, i));
+  for (let i = 0; i < 3; i++) made.push(pine(0, 0, i));
+  for (let i = 0; i < 4; i++) made.push(hillock(0, 0, i, 8, 6.5));
+  for (const [kind, n] of Object.entries(KINDS)) for (let i = 0; i < n; i++) made.push(small(kind, i, { x: 0, z: 0 }));
+  for (const s of BRIDGE_SPANS) made.push(bridgeAt(0, 0, 0, s));
+  made.push(fountain(0, 0));
+  for (const h of made) { h.group.removeFromParent(); H.hinges.splice(H.hinges.indexOf(h), 1); }
+  H.walk.solids.length = ns;
+  // pack: tallest first along shelves of 2048 x 2048 sheets, 4 px apart
+  const S = 2048, PAD = 4, sheets = [], out = {}, items = [];
+  for (const [key, p] of prints) { items.push([key, 'c', p.canvas]); if (p.glow) items.push([key, 'g', p.glow]); }
+  items.sort((a, b) => b[2].height - a[2].height);
+  let sheet = null, x = 0, y = 0, rowH = 0;
+  const place = (c) => {
+    if (!sheet || x + c.width + PAD > S) { x = 0; y += rowH + PAD; rowH = 0; }
+    if (!sheet || y + c.height > S) { sheet = document.createElement('canvas'); sheet.width = sheet.height = S; sheets.push(sheet); x = 0; y = 0; rowH = 0; }
+    sheet.getContext('2d').drawImage(c, x, y);
+    const at = { a: sheets.length - 1, r: [x / S, 1 - (y + c.height) / S, c.width / S, c.height / S].map((v) => +v.toFixed(6)) };
+    x += c.width + PAD; rowH = Math.max(rowH, c.height); return at;
+  };
+  for (const [key, kind, c] of items) {
+    const p = prints.get(key), at = place(c);
+    if (kind === 'c') out[key] = { ...(out[key] || {}), ...at, mean: p.mean, box: p.box };
+    else out[key] = { ...(out[key] || {}), g: at };
+  }
+  window.__bake = { manifest: { atlases: sheets.map((_, i) => `atlas${i}.webp`), prints: out }, atlases: sheets.map((c) => c.toDataURL('image/webp', 0.86)) };
+  BAKE.record = null;
+}
