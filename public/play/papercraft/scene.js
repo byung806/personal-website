@@ -790,6 +790,10 @@ for (const c of chunks.values()) for (const h of c.hinges) { const t = live.get(
 window.__stage?.('starting');
 H.start();
 window.__stage?.('first frame');
+// (?debug) the first few renders, one step at a time
+{ const post = window.__papercraft.post, render = post.render.bind(post); let n = 0;
+  post.render = (t) => { if (n < 2) window.__stage?.(`render ${n} …`); render(t); if (n < 2) window.__stage?.(`render ${n} done`); n++; }; }
+requestAnimationFrame(() => window.__stage?.('first animation frame'));
 // the audio graph (a context and a reverb) takes a moment to build: do it now, while nobody is walking, so the first
 // key only has to resume it
 setTimeout(() => { try { H.sound?.unlock(); } catch { /* no audio here */ } }, 400);
@@ -997,8 +1001,9 @@ function driveStep(dt) {
     }
   });
 }
+window.__stage?.('set up');
 window.__world = { zone, pond, region, riverD, pathD, POND, live };   // for poking at the map from the console
-requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ papercraft: 'ready' }, '*')));
+requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; parent.postMessage({ papercraft: 'ready' }, '*'); }));
 // the page around the world (bryan-yung.com/play) holds the clock while the town is out of sight
 addEventListener('message', (e) => { if (e.source === parent && e.data?.papercraft === 'run') { if (e.data.run) window.__papercraft.resume(); else window.__papercraft.step(0); } });
 

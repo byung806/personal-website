@@ -131,7 +131,7 @@
   window.__stage('page loaded');
   // if the world cannot start here (an old browser, no WebGL), say so instead of folding forever
   const fail = (msg) => {
-    if (window.__papercraft || document.querySelector('.oops')) return;
+    if (window.__ready || document.querySelector('.oops')) return;
     const d = document.createElement('p'); d.className = 'oops'; d.textContent = `the paper town couldn't start on this device (${String(msg || 'unknown error').slice(0, 160)})`;
     document.body.appendChild(d); if (parent !== window) parent.postMessage({ papercraft: 'error', message: d.textContent }, '*');
   };
