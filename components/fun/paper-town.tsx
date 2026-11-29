@@ -1,0 +1,50 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+
+/**
+ * The pop-up paper town (public/play/papercraft, built with github.com/xikhar/papercraft). The world is a three.js page
+ * in an iframe: it is only loaded once the card is first centred (`wake`), and its poster stands in until it has
+ * built. Off to the side (`!wake`) its clock is held, since it shares this page's thread. `live` shows its walking hint
+ * and gives it the keyboard.
+ */
+export default function PaperTown({ wake, live }: { wake: boolean; live: boolean }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [mounted, setMounted] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => { if (wake) setMounted(true); }, [wake]);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => { if (e.source === frame.current?.contentWindow && e.data?.papercraft === 'ready') setReady(true); };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  useEffect(() => {
+    const win = frame.current?.contentWindow;
+    if (!ready || !win) return;
+    win.postMessage({ papercraft: 'live', live }, window.location.origin);
+    if (live) frame.current?.focus();
+  }, [live, ready]);
+  useEffect(() => { if (ready) frame.current?.contentWindow?.postMessage({ papercraft: 'run', run: wake }, window.location.origin); }, [wake, ready]);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[#cbbd96]">
+      {mounted && (
+        <iframe
+          ref={frame}
+          src="/play/papercraft/index.html"
+          title="A pop-up paper town: walk with WASD or the arrow keys"
+          className={`absolute inset-0 h-full w-full border-0 transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}
+        />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/play/papercraft/poster.jpg"
+        alt=""
+        aria-hidden
+        className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${ready ? 'opacity-0' : 'opacity-100'}`}
+      />
+      {live && !ready && <p className="absolute bottom-6 left-1/2 -translate-x-1/2 font-serif text-sm italic text-[#fff6e4] [text-shadow:0_1px_3px_#5a3a20]">folding up the town…</p>}
+    </div>
+  );
+}

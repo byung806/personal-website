@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>paper town</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #cbbd96; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .hint { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); font: italic 15px/1.3 Georgia, 'Times New Roman', serif;
+          color: #fff6e4; letter-spacing: .03em; pointer-events: none; text-shadow: 0 1px 3px #5a3a20; white-space: nowrap;
+          opacity: 0; transition: opacity .6s ease; }
+  body.live .hint { opacity: .9; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
+</head>
+<body>
+<div class="hint" id="hint">WASD / arrows to walk · drag to look · click to fold the town flat</div>
+<!-- Built with the papercraft kit by xikhar (github.com/xikhar/papercraft, MIT: see LICENSE.txt). -->
+<script>
+  addEventListener('message', (e) => { if (e.data && e.data.papercraft === 'live') document.body.classList.toggle('live', !!e.data.live); });
+  // the keyboard is ours while the town is open: hand Escape back to the page around it
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && parent !== window) parent.postMessage({ papercraft: 'escape' }, location.origin); });
+</script>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>

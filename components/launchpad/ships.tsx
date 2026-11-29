@@ -5,7 +5,7 @@ import { AnimatePresence, cubicBezier, motion, useReducedMotion } from 'framer-m
 import { Patrick_Hand } from 'next/font/google';
 import PaintedCanvas from './painted-canvas';
 import { paintPencilButton, paintShip, paintSmokePuff, type ShipKind } from './paint';
-import { paintRocket } from './rocket-paint';
+import { paintRocket, type RocketPart } from './rocket-paint';
 import { decodeRocket, type RocketDesign } from '@/lib/rocket';
 import { SKY_LAUNCHES, type Launch, type LaunchStats } from '@/lib/launches';
 
@@ -94,8 +94,8 @@ export function ShipCanvas({ kind, color, design, seed, flame = true, className 
 }
 
 /** A built rocket on its own canvas (the builder's previews and the one on the pad). */
-export function RocketCanvas({ design, seed, flame = false, eager = false, className = '' }: { design: RocketDesign; seed: number; flame?: boolean; eager?: boolean; className?: string }) {
-  const paint = useCallback((ctx: CanvasRenderingContext2D, w: number) => paintRocket(ctx, w, design, seed, flame), [design, seed, flame]);
+export function RocketCanvas({ design, seed, flame = false, eager = false, only, className = '' }: { design: RocketDesign; seed: number; flame?: boolean; eager?: boolean; only?: RocketPart; className?: string }) {
+  const paint = useCallback((ctx: CanvasRenderingContext2D, w: number) => paintRocket(ctx, w, design, seed, flame, only), [design, seed, flame, only]);
   return <PaintedCanvas paint={paint} grain={10} eager={eager} className={className} />;
 }
 

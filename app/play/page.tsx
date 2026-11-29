@@ -1,68 +1,108 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type CSSProperties } from 'react';
-import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
-import { motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
-import SkyBanner from '@/components/launchpad/sky-banner';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type CSSProperties } from 'react';
+import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useReducedMotion, useSpring, type AnimationPlaybackControls } from 'framer-motion';
 import Launchpad from '@/components/launchpad/launchpad';
-import { useFleet } from '@/components/launchpad/ships';
+import { Fleet, useFleet } from '@/components/launchpad/ships';
 import Guestbook from '@/components/guestbook/guestbook';
 import AsciiTree from '@/components/fun/ascii-tree';
-import SectionTitle from '@/components/fun/section-title';
+import PaperTown from '@/components/fun/paper-town';
+import DearAnyone from '@/components/letters/dear-anyone';
+import NightSky from '@/components/launchpad/night-sky';
+import { ChristmasIcon, GuestbookIcon, LaunchpadIcon, LettersIcon, PaperTownIcon, type IconProps } from '@/components/fun/play-icons';
 import { encodeRocket, PAINTS, type RocketDesign } from '@/lib/rocket';
 
-const NAMES = ['rockets', 'letters', 'christmas', 'guestbook', 'launchpad'] as const;
-const IDS = ['sky', 'letters', 'christmas', 'wall', 'launchpad'] as const;
-const TITLE_SPACING = 'px-7 pt-14 md:px-10 md:pt-16';
+const NAMES = ['letters', 'christmas', 'guestbook', 'rockets', 'paper town'] as const;
+const IDS = ['letters', 'christmas', 'wall', 'launchpad', 'papercraft'] as const;
+const ICONS: ComponentType<IconProps>[] = [LettersIcon, ChristmasIcon, GuestbookIcon, LaunchpadIcon, PaperTownIcon];
+const ROCKETS = IDS.indexOf('launchpad'), TOWN = IDS.indexOf('papercraft');
+// The colour the opening circle floods the screen with: each experiment's own background.
+const FLOOD = ['#ffffff', '#070b12', '#ffffff', '#0c0f24', '#cbbd96'];
+// The room behind the shelf takes on the centred tile's colour.
+const TINT = ['#b88f6b', '#2f5a48', '#d07a5e', '#5b4a8c', '#a89160'];
+// Tiles off to the side lie scattered like stickers.
+const SCATTER = [5, -4, 6, -6, 4];
 const DOT_STYLES: CSSProperties[] = [
-  { background: 'radial-gradient(circle at 28% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 70% 62%,#f9c9e8 0 1px,transparent 2px),radial-gradient(circle at 50% 45%,#8668d7,#212157 72%)' },
   { background: 'repeating-linear-gradient(35deg,#f8f2e7 0 5px,#c44f54 5px 7px,#f8f2e7 7px 12px,#3f65ae 12px 14px)' },
   { background: 'repeating-linear-gradient(-45deg,#d82433 0 5px,#fff4df 5px 8px,#168344 8px 13px,#fff4df 13px 16px)' },
   { background: 'conic-gradient(#ed6645 0 25%,#f5d94d 25% 50%,#8fc7a5 50% 75%,#c583b8 75%)' },
   { background: 'radial-gradient(circle at 45% 32%,#fff1ad 0 12%,#ffaf48 30%,#e85a3e 65%,#612b5a 100%)' },
+  { background: 'linear-gradient(135deg,#e7b62e 0 34%,#5d8e9c 34% 58%,#b45a3c 58% 80%,#cbbd96 80%)' },
 ];
 
-function Card({ id, active, children, className = '' }: { id: string; active: boolean; children: ReactNode; className?: string }) {
-  const pitch = useMotionValue(0);
-  const yaw = useMotionValue(0);
-  const rotateX = useSpring(pitch, { stiffness: 95, damping: 24, mass: 0.75 });
-  const rotateY = useSpring(yaw, { stiffness: 95, damping: 24, mass: 0.75 });
-  const reduce = useReducedMotion();
-  const tilt = (e: PointerEvent<HTMLDivElement>) => {
-    if (reduce || e.pointerType !== 'mouse') return;
-    const box = e.currentTarget.getBoundingClientRect();
-    pitch.set((0.5 - (e.clientY - box.top) / box.height) * 4);
-    yaw.set(((e.clientX - box.left) / box.width - 0.5) * 5);
+type Phase = 'growing' | 'open' | 'closing' | 'shrinking';
+type Opening = { index: number; x: number; y: number; phase: Phase };
+const FADE_MS = 450;
+// The launchpad's height on the rockets page (its section: 920px on phones, a screen tall from sm up), so the one sky
+// behind the page can hang the launchpad's milky way over exactly its hills.
+const launchpadHeight = () => (window.innerWidth < 640 ? 920 : Math.max(window.innerHeight, 640));
+const BOUNCE = { type: 'spring', stiffness: 260, damping: 15 } as const;
+
+// A squircle (superellipse, n = 5) in the tile's own 0..1 box: smoother shoulders than a rounded square.
+const SQUIRCLE = (() => {
+  const n = 5, pts: string[] = [];
+  for (let i = 0; i < 96; i++) {
+    const a = (i / 96) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    pts.push(`${(0.5 + 0.5 * Math.sign(c) * Math.abs(c) ** (2 / n)).toFixed(4)} ${(0.5 + 0.5 * Math.sign(s) * Math.abs(s) ** (2 / n)).toFixed(4)}`);
+  }
+  return `M${pts.join(' L')} Z`;
+})();
+
+function Tile({ index, active, pop, onOpen }: { index: number; active: boolean; pop: number; onOpen: (e: MouseEvent<HTMLButtonElement>) => void }) {
+  const Icon = ICONS[index];
+  const [hover, setHover] = useState(false);
+  const mx = useMotionValue(0), my = useMotionValue(0);
+  const px = useSpring(mx, { stiffness: 180, damping: 14 }), py = useSpring(my, { stiffness: 180, damping: 14 });
+  const rotateX = useSpring(useMotionValue(0), { stiffness: 220, damping: 12 }), rotateY = useSpring(useMotionValue(0), { stiffness: 220, damping: 12 });
+  const follow = (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const box = e.currentTarget.getBoundingClientRect(), x = ((e.clientX - box.left) / box.width) * 2 - 1, y = ((e.clientY - box.top) / box.height) * 2 - 1;
+    mx.set(x); my.set(y); rotateY.set(x * 9); rotateX.set(-y * 9);
   };
-  const reset = () => { pitch.set(0); yaw.set(0); };
+  const leave = () => { setHover(false); mx.set(0); my.set(0); rotateX.set(0); rotateY.set(0); };
 
   return (
     <motion.div
       data-play-card
       className="relative shrink-0 snap-center"
-      style={{ width: 'var(--play-card-width)', height: 'var(--play-card-height)', rotateX, rotateY, transformPerspective: 1200 }}
-      onPointerMove={tilt}
-      onPointerLeave={reset}
+      style={{ width: 'var(--play-tile)', height: 'var(--play-tile)' }}
+      animate={{ scale: active ? 1 : 0.74, rotate: active ? 0 : SCATTER[index], y: active ? 0 : 22 }}
+      transition={BOUNCE}
     >
-      <span aria-hidden className={`pointer-events-none absolute -bottom-6 left-[19%] right-[13%] h-10 translate-x-3 rounded-[50%] bg-[#211c3b]/60 blur-[20px] transition-opacity duration-500 ${active ? 'opacity-100' : 'opacity-0'}`} />
-      <article
-        id={id}
-        tabIndex={0}
-        aria-label={`${id} experiment`}
-        className={`play-card relative h-full w-full overflow-x-hidden overflow-y-auto rounded-[36px] bg-white transition-[transform,opacity,box-shadow] duration-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${active ? '-translate-y-3 scale-100 opacity-100 shadow-[2px_7px_8px_-5px_rgba(18,14,37,0.38),12px_34px_30px_-17px_rgba(18,14,37,0.62),22px_58px_52px_-28px_rgba(18,14,37,0.48)]' : 'translate-y-1 scale-[0.94] opacity-90 shadow-[0_2px_3px_-2px_rgba(18,14,37,0.26)]'} ${className}`}
-      >
-        {children}
-      </article>
+      {/* pop: a new key on every return from the experiment, so the tile springs back in */}
+      <motion.div key={pop} className="h-full w-full" initial={{ scale: 0.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ ...BOUNCE, delay: pop ? 0 : 0.08 * index }}>
+        <motion.button
+          type="button"
+          onClick={onOpen}
+          onPointerMove={follow}
+          onHoverStart={() => setHover(true)}
+          onHoverEnd={leave}
+          aria-label={active ? `Open ${NAMES[index]}` : `Show ${NAMES[index]}`}
+          className="play-tile block h-full w-full cursor-pointer focus-visible:outline-none"
+          style={{ rotateX, rotateY, transformPerspective: 700 }}
+          whileHover={{ scale: 1.05, y: -6 }}
+          whileTap={{ scale: 0.88, rotate: -3 }}
+          transition={BOUNCE}
+        >
+          <div className="relative h-full w-full overflow-hidden [clip-path:url(#play-squircle)] [container-type:size]">
+            <Icon hover={hover} px={px} py={py} />
+            <span aria-hidden className="play-grain pointer-events-none absolute inset-0" />
+          </div>
+        </motion.button>
+      </motion.div>
     </motion.div>
   );
 }
 
-/** A horizontal shelf of live experiments, each framed like a floating journal. */
+/** A shelf of playful tiles; each one floods the screen with its colour and opens its experiment. */
 export default function PlayPage() {
   const { ships, launch, justLaunchedId } = useFleet();
   const railRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const [pops, setPops] = useState<number[]>(() => NAMES.map(() => 0));
+  const [townWarm, setTownWarm] = useState(false);
+  const reduce = useReducedMotion();
 
   const goTo = useCallback((index: number, initial = false) => {
     const rail = railRef.current;
@@ -75,8 +115,11 @@ export default function PlayPage() {
 
   useLayoutEffect(() => {
     const hash = window.location.hash.slice(1);
-    const index = IDS.indexOf(hash as typeof IDS[number]);
-    goTo(index >= 0 ? index : 2, true);
+    const index = hash === 'sky' ? ROCKETS : IDS.indexOf(hash as typeof IDS[number]);   // #sky was the old rockets card
+    goTo(index >= 0 ? index : IDS.indexOf('christmas'), true);
+    // /letters (and a letter's "all letters" link) arrives as #letters: open the letters straight away, flooding from
+    // the centre of the screen
+    if (hash === 'letters') setOpening({ index, x: window.innerWidth / 2, y: window.innerHeight / 2, phase: 'growing' });
   }, [goTo]);
 
   useEffect(() => {
@@ -98,79 +141,201 @@ export default function PlayPage() {
     return () => { rail.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
   }, []);
 
+  // the paper town takes a while to fold up: start it as soon as its tile is centred
+  useEffect(() => { if (active === TOWN) setTownWarm(true); }, [active]);
+
+  const open = (index: number) => (e: MouseEvent<HTMLButtonElement>) => {
+    if (index !== active) { goTo(index); return; }
+    const box = e.currentTarget.getBoundingClientRect();
+    // a keyboard "click" has no pointer position: grow from the tile's centre
+    const x = e.detail ? e.clientX : box.left + box.width / 2, y = e.detail ? e.clientY : box.top + box.height / 2;
+    setOpening({ index, x, y, phase: reduce ? 'open' : 'growing' });
+  };
+  const close = useCallback(() => setOpening((o) => (o && (o.phase === 'open' || o.phase === 'growing') ? { ...o, phase: reduce ? 'shrinking' : 'closing' } : o)), [reduce]);
+
+  // fade the experiment out before the circle shrinks back into the tile
+  useEffect(() => {
+    if (opening?.phase !== 'closing') return;
+    const t = setTimeout(() => setOpening((o) => (o ? { ...o, phase: 'shrinking' } : o)), FADE_MS);
+    return () => clearTimeout(t);
+  }, [opening?.phase]);
+  useEffect(() => {
+    if (!opening) return;
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    // an experiment in an iframe (the paper town) has the keyboard: it posts its Escape up
+    const onMessage = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.papercraft === 'escape') close(); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('message', onMessage);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('message', onMessage); };
+  }, [opening, close]);
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target instanceof HTMLElement && e.target.closest('input, textarea, button, a')) return;
+    if (opening || (e.target instanceof HTMLElement && e.target.closest('input, textarea, a'))) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       goTo(Math.max(0, Math.min(NAMES.length - 1, active + (e.key === 'ArrowRight' ? 1 : -1))));
     }
   };
 
+  // The rockets page: the galaxy and its fleet on top, the launchpad below. It opens at the top and glides down to the
+  // launchpad (a touch of the wheel or a finger takes over); a launch glides back up to watch the rocket join the sky.
+  const rocketsRef = useRef<HTMLDivElement>(null);
+  const glide = useRef<AnimationPlaybackControls | null>(null);
+  const glideTo = useCallback((where: 'top' | 'bottom', delay = 0) => {
+    const el = rocketsRef.current;
+    if (!el) return;
+    glide.current?.stop();
+    const to = where === 'top' ? 0 : el.scrollHeight - el.clientHeight;
+    // medium speed: about a screen a second and a half, never a jump
+    glide.current = animate(el.scrollTop, to, {
+      duration: reduce ? 0 : Math.min(3.2, Math.max(1.6, Math.abs(to - el.scrollTop) / 650)), delay, ease: [0.45, 0, 0.25, 1], onUpdate: (v) => { el.scrollTop = v; },
+    });
+  }, [reduce]);
+  const rocketsShown = opening?.index === ROCKETS && opening.phase === 'open';
+  useEffect(() => {
+    if (!rocketsShown) return;
+    glideTo('bottom', 0.45);
+    const el = rocketsRef.current, takeOver = () => glide.current?.stop();
+    el?.addEventListener('wheel', takeOver, { passive: true });
+    el?.addEventListener('touchstart', takeOver, { passive: true });
+    return () => { glide.current?.stop(); el?.removeEventListener('wheel', takeOver); el?.removeEventListener('touchstart', takeOver); };
+  }, [rocketsShown, glideTo]);
+
   const onLaunch = (design: RocketDesign) => {
     launch('rocket', PAINTS[design.paint], encodeRocket(design));
-    goTo(0);
+    glideTo('top', 0.3);
+  };
+
+  const shown = (index: number) => opening?.index === index && opening.phase === 'open';
+  const mounted = (index: number) => opening?.index === index && (opening.phase === 'open' || opening.phase === 'closing');
+  const radius = opening ? Math.hypot(Math.max(opening.x, window.innerWidth - opening.x), Math.max(opening.y, window.innerHeight - opening.y)) + 8 : 0;
+
+  const experience = (index: number): ReactNode => {
+    switch (index) {
+      case 0: return <DearAnyone />;
+      case 1: return <AsciiTree className="h-full bg-[#070b12]" />;
+      case 2: return <div className="px-7 pb-12 pt-16 text-black md:px-10"><Guestbook colorWall /></div>;
+      case 3: return (
+        <>
+          {/* one canvas of sky behind the whole page: the fleet drifts in the top screen, stars in between, and the
+              launchpad's hills stand at the bottom under their own milky way */}
+          <div className="relative bg-[#0c0f24]">
+            <NightSky galaxy="page" ground={launchpadHeight()} trail className="absolute inset-0 overflow-hidden" />
+            <div className="relative h-[100svh]"><Fleet ships={ships} justLaunchedId={justLaunchedId} /></div>
+            <div className="h-[55svh]" />
+            <div className="relative sm:h-[max(100svh,640px)]"><Launchpad embedded sky={false} onLaunch={onLaunch} /></div>
+          </div>
+        </>
+      );
+      default: return null;
+    }
   };
 
   return (
-    <main className="play-gallery relative flex min-h-[100svh] flex-col justify-center overflow-hidden pt-16 text-white">
-      <h1 className="sr-only">Play</h1>
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_40%_at_50%_65%,rgba(223,214,245,0.26),transparent_80%)]" />
+    <MotionConfig reducedMotion="user">
+      <motion.main
+        className="play-gallery relative flex min-h-[100svh] flex-col justify-center overflow-hidden pt-16 text-white"
+        animate={{ backgroundColor: TINT[active] }}
+        transition={{ duration: 0.6, ease: 'easeOut' }}
+      >
+        <h1 className="sr-only">Play</h1>
+        <svg aria-hidden width="0" height="0" className="absolute">
+          <defs><clipPath id="play-squircle" clipPathUnits="objectBoundingBox"><path d={SQUIRCLE} /></clipPath></defs>
+        </svg>
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_55%,rgba(255,255,255,0.22),transparent_75%)]" />
 
-      <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-5 overflow-x-auto overscroll-x-contain pb-20 pt-8 md:gap-9">
-        <Card id="sky" active={active === 0} className="bg-[#0c0f24]">
-          <SkyBanner embedded ships={ships} justLaunchedId={justLaunchedId}>
-            <SectionTitle fill="rockets" compact className={TITLE_SPACING} />
-          </SkyBanner>
-        </Card>
+        <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-2 overflow-x-auto overscroll-x-contain py-14 md:gap-4">
+          {NAMES.map((name, index) => <Tile key={name} index={index} active={active === index} pop={pops[index]} onOpen={open(index)} />)}
+        </div>
 
-        <Card id="letters" active={active === 1} className="bg-[#f7f6f1] text-[#2f55a4]">
-          <Link href="/letters" className="group relative block h-full w-full" aria-label="Read my letters">
-            <div className="absolute inset-0 opacity-60" style={{ backgroundImage: 'linear-gradient(rgba(47,85,164,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(47,85,164,.09) 1px, transparent 1px)', backgroundSize: '24px 24px' }} />
-            <SectionTitle fill="letters" compact className={`relative ${TITLE_SPACING}`}>
-              <ArrowUpRight aria-hidden strokeWidth={3} className="ml-[0.04em] inline-block h-[0.34em] w-[0.34em] align-top transition-transform group-hover:-translate-y-1 group-hover:translate-x-1" />
-            </SectionTitle>
-            <div className="absolute left-1/2 top-[53%] w-[min(72%,390px)] -translate-x-1/2 -translate-y-1/2 -rotate-6 border border-[#d4cebd] bg-[#fffdf7] p-2 shadow-[8px_16px_24px_rgba(42,40,66,.18)] transition-transform duration-500 group-hover:-translate-y-[54%] group-hover:-rotate-3">
-              <div className="relative aspect-[1.45] overflow-hidden border-[6px] border-white bg-[#f5f2e8]">
-                <div className="absolute inset-x-0 top-0 h-[62%] origin-top [clip-path:polygon(0_0,100%_0,50%_100%)] border-b border-[#c8c3b4] bg-[#e8e3d5] shadow-md" />
-                <div className="absolute inset-x-0 bottom-0 h-[52%] [clip-path:polygon(0_100%,50%_0,100%_100%)] bg-[#f8f5ed]" />
-                <span className="absolute left-1/2 top-[49%] grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#ae3141] font-serif text-xl text-[#f9e7ce] shadow-md">B</span>
-                <span className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.16em]">read my letters →</span>
-              </div>
-              <div aria-hidden className="absolute inset-x-0 bottom-0 h-[5px] bg-[repeating-linear-gradient(90deg,#b8373a_0_18px,#f6f0e8_18px_36px,#2f55a4_36px_54px,#f6f0e8_54px_72px)]" />
-            </div>
-          </Link>
-        </Card>
+        <nav aria-label="Choose experiment" className="relative flex items-center justify-center gap-4">
+          {NAMES.map((name, index) => (
+            <motion.button
+              key={name}
+              onClick={() => goTo(index)}
+              aria-label={`Show ${name}`}
+              aria-current={active === index ? 'true' : undefined}
+              className="h-4 w-4 rounded-full shadow-[0_3px_8px_rgba(18,14,37,0.36)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              style={DOT_STYLES[index]}
+              animate={{ scale: active === index ? 1.7 : 1, opacity: active === index ? 1 : 0.7 }}
+              whileHover={{ scale: active === index ? 1.85 : 1.35, rotate: 20 }}
+              whileTap={{ scale: 0.8 }}
+              transition={BOUNCE}
+            />
+          ))}
+        </nav>
 
-        <Card id="christmas" active={active === 2} className="bg-[#070b12]">
-          <AsciiTree className="h-full bg-[#070b12]">
-            <SectionTitle fill="christmas" compact className={TITLE_SPACING} />
-          </AsciiTree>
-        </Card>
+        <AnimatePresence>
+          {opening && (
+            <motion.div
+              key="flood"
+              aria-hidden
+              className="pointer-events-none fixed inset-0 z-[100]"
+              style={{ background: FLOOD[opening.index] }}
+              initial={{ clipPath: `circle(0px at ${opening.x}px ${opening.y}px)` }}
+              animate={{ clipPath: `circle(${opening.phase === 'shrinking' ? 0 : radius}px at ${opening.x}px ${opening.y}px)` }}
+              transition={{ duration: reduce ? 0 : opening.phase === 'shrinking' ? 0.5 : 0.75, ease: [0.65, 0, 0.35, 1] }}
+              onAnimationComplete={() => {
+                if (opening.phase === 'shrinking') { const i = opening.index; setPops((p) => p.map((v, k) => (k === i ? v + 1 : v))); setOpening(null); }
+                else if (opening.phase === 'growing') setOpening((o) => (o ? { ...o, phase: 'open' } : o));
+              }}
+            />
+          )}
+        </AnimatePresence>
 
-        <Card id="wall" active={active === 3} className="bg-white text-black">
-          <SectionTitle fill="guestbook" compact className={TITLE_SPACING} />
-          <div className="px-7 pb-12 pt-12 md:px-10"><Guestbook colorWall /></div>
-        </Card>
+        {/* the experiment itself, mounted once the flood has filled the screen */}
+        {opening && opening.index !== TOWN && mounted(opening.index) && (
+          <motion.div
+            key={opening.index}
+            ref={opening.index === ROCKETS ? rocketsRef : undefined}
+            role="dialog"
+            aria-modal
+            aria-label={NAMES[opening.index]}
+            className="fixed inset-0 z-[110] overflow-y-auto overflow-x-hidden"
+            style={{ background: FLOOD[opening.index] }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: shown(opening.index) ? 1 : 0 }}
+            transition={{ duration: FADE_MS / 1000 }}
+          >
+            {experience(opening.index)}
+          </motion.div>
+        )}
+        {/* the paper town stays mounted once warm (it takes a while to build), out of sight until opened */}
+        {townWarm && (
+          <motion.div
+            role="dialog"
+            aria-modal
+            aria-label="paper town"
+            aria-hidden={!mounted(TOWN)}
+            className="fixed inset-0 z-[110]"
+            style={{ visibility: mounted(TOWN) ? 'visible' : 'hidden' }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: shown(TOWN) ? 1 : 0 }}
+            transition={{ duration: FADE_MS / 1000 }}
+          >
+            <PaperTown wake={active === TOWN || opening?.index === TOWN} live={shown(TOWN)} />
+          </motion.div>
+        )}
 
-        <Card id="launchpad" active={active === 4} className="bg-[#0c0f24]">
-          <Launchpad embedded onLaunch={onLaunch}>
-            <SectionTitle fill="launchpad" compact className={TITLE_SPACING} />
-          </Launchpad>
-        </Card>
-      </div>
-
-      <nav aria-label="Choose experiment" className="relative mt-3 flex items-center justify-center gap-5">
-        {NAMES.map((name, index) => (
-          <button
-            key={name}
-            onClick={() => goTo(index)}
-            aria-label={`Show ${name}`}
-            aria-current={active === index ? 'true' : undefined}
-            className={`rounded-full shadow-[0_3px_8px_rgba(18,14,37,0.36)] transition-[width,height,transform,opacity,box-shadow] duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${active === index ? 'h-7 w-7 scale-110 opacity-100 shadow-[0_4px_11px_rgba(18,14,37,0.54)]' : 'h-4 w-4 opacity-75 hover:scale-125 hover:opacity-100'}`}
-            style={DOT_STYLES[index]}
-          />
-        ))}
-      </nav>
-    </main>
+        <AnimatePresence>
+          {opening && opening.phase === 'open' && (
+            <motion.button
+              type="button"
+              onClick={close}
+              aria-label="Close"
+              className="fixed right-4 top-4 z-[120] grid h-12 w-12 place-items-center rounded-full bg-black/35 text-2xl leading-none text-white backdrop-blur-sm md:right-6 md:top-6"
+              initial={{ scale: 0, rotate: -90 }}
+              animate={{ scale: 1, rotate: 0 }}
+              exit={{ scale: 0, rotate: 90 }}
+              whileHover={{ scale: 1.15, rotate: 90 }}
+              whileTap={{ scale: 0.85 }}
+              transition={BOUNCE}
+            >
+              ×
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </motion.main>
+    </MotionConfig>
   );
 }

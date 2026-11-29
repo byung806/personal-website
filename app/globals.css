@@ -89,19 +89,35 @@ strong, b {
   display: none;
 }
 
-/* /play's shelf of floating, interactive experiment cards. */
+/* /play's shelf of playful squircle tiles. The room's colour is animated by the page (it follows the centred tile). */
 .play-gallery {
-  --play-card-width: min(80vw, 820px);
-  --play-card-height: min(64svh, 680px);
-  background: radial-gradient(ellipse 80% 65% at 50% 90%, #9690aa 0%, transparent 75%), linear-gradient(160deg, #68687e 0%, #77748e 52%, #87819a 100%);
+  --play-tile: min(58vw, 52svh, 440px);
+  background-image: radial-gradient(ellipse 90% 70% at 50% 100%, rgba(255, 255, 255, 0.16), transparent 70%);
 }
 .play-card-rail {
-  padding-inline: max(16px, calc((100vw - var(--play-card-width)) / 2));
-  scroll-padding-inline: max(16px, calc((100vw - var(--play-card-width)) / 2));
+  padding-inline: max(16px, calc((100vw - var(--play-tile)) / 2));
+  scroll-padding-inline: max(16px, calc((100vw - var(--play-tile)) / 2));
 }
-.play-card { scrollbar-width: thin; scrollbar-color: rgba(150, 145, 165, 0.45) transparent; }
+/* a soft shadow that follows the squircle (box-shadow would be clipped away) */
+.play-tile { filter: drop-shadow(0 16px 18px rgba(24, 14, 40, 0.28)) drop-shadow(0 3px 3px rgba(24, 14, 40, 0.18)); }
+.play-tile:focus-visible { filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 3px #fff) drop-shadow(0 16px 18px rgba(24, 14, 40, 0.28)); }
+/* the paper town tile's pieces fold down and spring back up (CSS: framer's 3D on these was unreliable) */
+.paper-pop { animation: paper-pop 0.75s ease-out var(--d, 0s) both; }
+@keyframes paper-pop {
+  0% { transform: perspective(260px) rotateX(0deg); }
+  35% { transform: perspective(260px) rotateX(78deg); }
+  70% { transform: perspective(260px) rotateX(-12deg); }
+  100% { transform: perspective(260px) rotateX(0deg); }
+}
+@media (prefers-reduced-motion: reduce) { .paper-pop { animation: none; } }
+/* paper tooth over every tile, so it reads as printed card, not glossy plastic */
+.play-grain {
+  opacity: 0.35;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.55  0 0 0 0 0.48  0 0 0 0 0.4  0 0 0 0.55 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
 @media (max-width: 640px) {
-  .play-gallery { --play-card-width: 84vw; --play-card-height: min(65svh, 650px); }
+  .play-gallery { --play-tile: min(74vw, 50svh, 360px); }
 }
 
 /* The 404 page is a full-screen sky with no header or footer (it can be at any URL, so this can't go by path) */

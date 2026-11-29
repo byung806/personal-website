@@ -302,6 +302,26 @@ function drawTrail(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 /**
+ * One sky for a whole tall page (the /play rockets page): the banner's milky way and its trail across the first
+ * screen, the launchpad's arch across the last `ground` pixels, and in between just a quiet sprinkle of dust stars
+ * (the twinkling glitter covers the whole canvas on its own). Returned as steps to run in order.
+ */
+function pageSteps(ctx: CanvasRenderingContext2D, w: number, h: number, ground: number) {
+  const top = Math.min(h, window.innerHeight), bottom = Math.min(h, ground);
+  const below = (step: () => void) => () => { ctx.save(); ctx.translate(0, h - bottom); step(); ctx.restore(); };
+  return [
+    () => { drawMilkyWay(ctx, w, top); drawTrail(ctx, w, top); },
+    () => {
+      for (let i = 0; i < (w * h) / 900; i++) {
+        ctx.fillStyle = `hsla(${220 + Math.random() * 80},80%,90%,${0.15 + Math.random() * 0.45})`;
+        dot(ctx, Math.random() * w, top * 0.6 + Math.random() * (h - top * 0.6 - bottom * 0.5), Math.random() * 0.4);
+      }
+    },
+    ...archSteps(ctx, w, bottom).map(below),
+  ];
+}
+
+/**
  * Just a glimpse of sky: a faint haze of dust stars and a violet stream of stars slanting down
  * through it on the right, where the banner's trail leaves and the launchpad's arrives.
  */
@@ -344,7 +364,7 @@ function drawGlimpse(ctx: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
-export default function NightSky({ className = '', galaxy = 'diagonal', trail = false }: { className?: string; galaxy?: 'diagonal' | 'arch' | 'glimpse'; trail?: boolean }) {
+export default function NightSky({ className = '', galaxy = 'diagonal', trail = false, ground = 0 }: { className?: string; galaxy?: 'diagonal' | 'arch' | 'glimpse' | 'page'; trail?: boolean; ground?: number }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const milkyRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
@@ -375,7 +395,9 @@ export default function NightSky({ className = '', galaxy = 'diagonal', trail = 
       if (!near) return;
       cancelIdle();
       const steps =
-        galaxy === 'arch'
+        galaxy === 'page'
+          ? pageSteps(mctx, w, h, ground || window.innerHeight)
+          : galaxy === 'arch'
           ? archSteps(mctx, w, h)
           : [() => (galaxy === 'glimpse' ? drawGlimpse : drawMilkyWay)(mctx, w, h), ...(trail ? [() => drawTrail(mctx, w, h)] : [])];
       steps.push(() => {
@@ -478,7 +500,7 @@ export default function NightSky({ className = '', galaxy = 'diagonal', trail = 
       }
     };
 
-    const shoot = (x = Math.random() * w, y = Math.random() * Math.min(150, h * 0.3)) => {
+    const shoot = (x = Math.random() * w, y = galaxy === 'page' ? Math.random() * h : Math.random() * Math.min(150, h * 0.3)) => {
       shooters.push({
         x,
         y,
@@ -555,7 +577,7 @@ export default function NightSky({ className = '', galaxy = 'diagonal', trail = 
       window.removeEventListener('pointermove', onMove);
       wrap.parentElement?.removeEventListener('click', onClick);
     };
-  }, [galaxy, trail]);
+  }, [galaxy, trail, ground]);
 
   return (
     <div ref={wrapRef} aria-hidden className={className} style={{ background: BG }}>

@@ -72,11 +72,33 @@ function porthole(ctx: CanvasRenderingContext2D, r: () => number, x: number, y: 
 }
 
 /** A rocket drawn into a square of side `size`, pointing up. `seed` varies the hand. */
-export function paintRocket(ctx: CanvasRenderingContext2D, size: number, d: RocketDesign, seed: number, flame = true) {
+export type RocketPart = 'nose' | 'body' | 'fins' | 'window';
+
+/**
+ * `only` draws just that part, zoomed to fill the canvas (the window as a close-up on its body), for the builder's
+ * parts sheet.
+ */
+export function paintRocket(ctx: CanvasRenderingContext2D, size: number, d: RocketDesign, seed: number, flame = true, only?: RocketPart) {
   const r = rng(seed);
   const u = size / 72;
   const P = (pts: Pt[]) => pts.map(([x, y]) => [x * u, y * u] as Pt);
   const b = BODY[d.body];
+  const show = (part: RocketPart) => !only || only === part;
+  if (only) {
+    // The part's box in rocket units: [left, top, right, bottom], scaled up to fill most of the canvas.
+    const wyBox = b.mid - 2;
+    const box = {
+      nose: [CX - 12, b.top - 17, CX + 12, b.top + 1],
+      body: [CX - b.half - 2, b.top - 1, CX + b.half + 2, BASE_Y + 1],
+      fins: [CX - b.base - 14, 30, CX + b.base + 14, 60],
+      window: [CX - b.half - 1, wyBox - 9, CX + b.half + 1, wyBox + 9],
+    }[only];
+    const k = (72 * 0.86) / Math.max(box[2] - box[0], box[3] - box[1]);
+    ctx.translate(size / 2, size / 2);
+    ctx.scale(k, k);
+    ctx.translate(-((box[0] + box[2]) / 2) * u, -((box[1] + box[3]) / 2) * u);
+    flame = false;
+  }
   const paint = PAINTS[d.paint];
   const trim = TRIMS[d.trim];
   const trimWash = `${trim}f2`;
@@ -89,19 +111,20 @@ export function paintRocket(ctx: CanvasRenderingContext2D, size: number, d: Rock
 
   // Fins sit behind the body
   const fin = finPoints(d.fins, b);
-  for (const f of [fin, mirror(fin)]) pencilFill(ctx, r, P(f), trimWash, trimSets, 0.6);
+  if (show('fins')) for (const f of [fin, mirror(fin)]) pencilFill(ctx, r, P(f), trimWash, trimSets, 0.6);
 
   const body: Pt[] = P([
     [CX - b.topHalf, b.top], [CX - b.half, b.mid], [CX - b.base, BASE_Y],
     [CX + b.base, BASE_Y], [CX + b.half, b.mid], [CX + b.topHalf, b.top],
   ]);
-  pencilFill(ctx, r, body, paint, [
+  const withBody = show('body') || only === 'window';
+  if (withBody) pencilFill(ctx, r, body, paint, [
     { color: '#fff', angle: -1.3, density: 14, len: [4, 9], width: 0.7 },
     { color: INK.roseMid, angle: -1.9, density: 10, len: [4, 9], width: 0.7, where: (x) => x > (CX + b.half * 0.35) * u },
   ], 0.7);
 
   // Stripe window: a trim band round the body (clipped to it) under a small porthole
-  if (d.window === 2) {
+  if (d.window === 2 && show('window')) {
     ctx.save();
     tracePath(ctx, rng(seed), body, true, 0);
     ctx.clip();
@@ -110,17 +133,19 @@ export function paintRocket(ctx: CanvasRenderingContext2D, size: number, d: Rock
     ctx.restore();
   }
 
-  pencilOutline(ctx, r, body, 'rgba(78,34,49,0.8)', 1.1 * u, true);
+  if (withBody) pencilOutline(ctx, r, body, 'rgba(78,34,49,0.8)', 1.1 * u, true);
 
-  if (d.fins === 3) {
+  if (d.fins === 3 && show('fins')) {
     const center = P([[CX - 1.8, 44], [CX + 1.8, 44], [CX + 1.4, 58], [CX - 1.4, 58]]);
     pencilFill(ctx, r, center, trimWash, trimSets, 0.4);
   }
 
   const nose = P(nosePoints(d.nose, b));
-  pencilFill(ctx, r, nose, trimWash, trimSets, 0.6);
-  pencilOutline(ctx, r, nose, 'rgba(78,34,49,0.6)', 0.9 * u, true);
-  if (d.nose === 3) {
+  if (show('nose')) {
+    pencilFill(ctx, r, nose, trimWash, trimSets, 0.6);
+    pencilOutline(ctx, r, nose, 'rgba(78,34,49,0.6)', 0.9 * u, true);
+  }
+  if (d.nose === 3 && show('nose')) {
     pencilLine(ctx, r, CX * u, (b.top - 6) * u, CX * u, (b.top - 12) * u, INK.cream, 0.9 * u, 1);
     ctx.beginPath();
     ctx.arc(CX * u, (b.top - 12.5) * u, 1.6 * u, 0, Math.PI * 2);
@@ -130,6 +155,7 @@ export function paintRocket(ctx: CanvasRenderingContext2D, size: number, d: Rock
 
   const wy = b.mid - 2;
   const rad = Math.min(5, b.half * 0.55);
+  if (!show('window')) return;
   if (d.window === 0) porthole(ctx, r, CX, wy, rad, u);
   else if (d.window === 1) {
     porthole(ctx, r, CX, wy - rad * 0.75, rad * 0.62, u);

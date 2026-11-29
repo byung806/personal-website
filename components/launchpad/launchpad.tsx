@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { RocketCanvas } from './ships';
-import RocketCallouts from './rocket-callouts';
+import RocketBuilder from './rocket-builder';
 import { Dices } from 'lucide-react';
 import { randomRocket, type RocketDesign } from '@/lib/rocket';
 import PaintedCanvas from './painted-canvas';
@@ -105,7 +105,7 @@ function SmokePuff({ puff, seed }: { puff: Puff; seed: number }) {
  * (with its design) and a fresh random rocket rolls out after.
  */
 /** `children` (the section title) sits over the top of the scene, in the mist it rises out of. */
-export default function Launchpad({ id, onLaunch, children, embedded = false }: { id?: string; onLaunch: (design: RocketDesign) => void; children?: ReactNode; embedded?: boolean }) {
+export default function Launchpad({ id, onLaunch, children, embedded = false, sky = true }: { id?: string; onLaunch: (design: RocketDesign) => void; children?: ReactNode; embedded?: boolean; sky?: boolean }) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [flight, setFlight] = useState<Flight | null>(null);
   const [design, setDesign] = useState(FIRST_ROCKET);
@@ -167,17 +167,25 @@ export default function Launchpad({ id, onLaunch, children, embedded = false }: 
       id={id}
       className={embedded ? 'relative h-[920px] overflow-hidden sm:h-full sm:min-h-[540px]' : 'relative overflow-hidden h-[max(calc(70vh_+_400px),920px)] sm:h-[max(calc(70vh_+_420px),940px)]'}
     >
-      <motion.div className={`absolute inset-x-0 bottom-0 will-change-transform ${scrollDriven ? 'parallax-pad-sky' : ''}`} style={{ top: -SKY_LAG, y: scrollDriven ? 0 : skyY }}>
+      {/* sky={false}: the page behind already paints one sky for everything (the /play rockets page) */}
+      {sky && <motion.div className={`absolute inset-x-0 bottom-0 will-change-transform ${scrollDriven ? 'parallax-pad-sky' : ''}`} style={{ top: -SKY_LAG, y: scrollDriven ? 0 : skyY }}>
         <NightSky galaxy="arch" className="absolute inset-0" />
-      </motion.div>
+      </motion.div>}
       <motion.div className={`absolute inset-0 pointer-events-none will-change-transform ${scrollDriven ? 'parallax-pad-ground' : ''}`} style={{ y: scrollDriven ? 0 : groundY }}>
         <PaintedCanvas paint={paintSite} className="absolute inset-0 w-full h-full pointer-events-none" />
 
         {/* The scene itself, laid out above the extra ground */}
         <div className={`absolute inset-x-0 top-0 ${embedded ? 'bottom-[150px] sm:bottom-[40px]' : 'bottom-[150px] sm:bottom-[80px]'}`}>
 
+          <RocketBuilder
+            design={design}
+            onDesign={setDesign}
+            disabled={phase !== 'ready'}
+            className={`pointer-events-auto absolute left-4 right-4 ${embedded ? 'top-[21%] sm:top-[36%]' : 'top-[20%] sm:top-[30%] lg:left-auto lg:right-[7%]'} sm:left-[5%] sm:right-auto sm:w-[330px]`}
+          />
+
           {/* Launch tower, pad and rocket */}
-          <div className="absolute bottom-[24%] left-[68%] -translate-x-1/2 sm:left-[40%] md:left-[52%] w-[150px] h-[230px]">
+          <div className={`absolute bottom-[24%] left-[68%] -translate-x-1/2 ${embedded ? 'sm:left-[72%]' : 'sm:left-[40%] md:left-[52%]'} w-[150px] h-[230px]`}>
             <PaintedCanvas paint={paintTower} grain={10} className="absolute inset-0 w-full h-full pointer-events-none" />
 
             {/* Rocket: rumbles on the pad, then climbs on its own randomized arc. Clipped at the deck so the
@@ -222,15 +230,12 @@ export default function Launchpad({ id, onLaunch, children, embedded = false }: 
               </motion.div>
             </div>
 
-            {/* The parts and colors, called out beside the rocket while it waits on the pad */}
-            <RocketCallouts design={design} onDesign={setDesign} hidden={phase !== 'ready'} />
-
             {/* Smoke (stays mounted after the flight so late puffs finish fading; done puffs are invisible) */}
             {flight && flight.puffs.map((p) => <SmokePuff key={`${flight.id}-${p.id}`} puff={p} seed={flight.id + p.id} />)}
           </div>
 
           {/* Centered under the pad (same spot as the tower box) */}
-          <div className="absolute bottom-[15%] left-[68%] sm:left-[40%] md:left-[52%] -translate-x-1/2 flex items-center gap-2 whitespace-nowrap">
+          <div className={`absolute bottom-[15%] left-[68%] -translate-x-1/2 flex items-center gap-2 whitespace-nowrap ${embedded ? 'sm:left-[72%]' : 'sm:left-[40%] md:left-[52%]'}`}>
             <button
               onClick={launch}
               disabled={phase !== 'ready'}
