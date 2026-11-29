@@ -22,7 +22,8 @@
   .hint .up { grid-area: 1 / 2; } .hint .lt { grid-area: 2 / 1; } .hint .dn { grid-area: 2 / 2; } .hint .rt { grid-area: 2 / 3; }
   .hint .label { grid-area: 3 / 1 / 4 / 4; }
   .drive-hint { display: flex; flex-direction: column; align-items: center; }
-  body.live .hint:not(.gone), body.live .drive-hint.on:not(.gone) { opacity: 1; transform: none; }
+  body.live .hint:not(.gone), body.live .drive-hint.on.ready:not(.gone) { opacity: 1; transform: none; }
+  .hint.away { display: none; }   /* faded: out of the way, so C sits right over his head */
   /* the passport: a torn scrap of paper in the corner, one ink stamp per place; news is written under the stamps */
   .passport-wrap { position: fixed; z-index: 6; top: 16px; left: 16px; pointer-events: none; transform-origin: 0 0;
                    filter: drop-shadow(0 1px 0 rgba(90, 58, 32, .25)) drop-shadow(0 5px 10px rgba(60, 36, 16, .2));
@@ -67,9 +68,17 @@
 <script>
   addEventListener('message', (e) => { if (e.data && e.data.papercraft === 'live') document.body.classList.toggle('live', !!e.data.live); });
   // the keyboard is ours while the town is open: hand Escape back to the page around it
+  // the arrows first; once he has been walking a while (about 5 s of keys held), C for the car
+  let walked = 0, since = 0;
+  const held = new Set(), hint = () => document.getElementById('hint'), drive = () => document.getElementById('drive-hint');
+  const step = () => { const h = hint(); if (!h.classList.contains('gone')) { h.classList.add('gone'); setTimeout(() => h.classList.add('away'), 750); } };
+  const tick = () => { if (held.size && since) walked += performance.now() - since; since = held.size ? performance.now() : 0; if (walked > 5000) drive().classList.add('ready'); };
+  addEventListener('keydown', (e) => { if (/^(Arrow(Up|Down|Left|Right)|[wasdWASD])$/.test(e.key)) { tick(); held.add(e.key.toLowerCase()); tick(); } });
+  addEventListener('keyup', (e) => { tick(); held.delete(e.key.toLowerCase()); tick(); });
+  setInterval(tick, 250);
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && parent !== window) parent.postMessage({ papercraft: 'escape' }, location.origin);
-    if (/^(Arrow(Up|Down|Left|Right)|[wasdWASD])$/.test(e.key)) document.getElementById('hint').classList.add('gone');   // they know now
+    if (/^(Arrow(Up|Down|Left|Right)|[wasdWASD])$/.test(e.key)) step();   // they know now
     if (e.key === 'c' || e.key === 'C') document.getElementById('drive-hint').classList.add('gone');
   });
   if (parent === window) document.body.classList.add('live');   // opened on its own: no page around it to say so
