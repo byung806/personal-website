@@ -6,7 +6,7 @@
 // light falloff, silhouette depth line, ACES grade, display-space haze, vignette, grain).
 // Pairs with paperkit-2d.js for every texture. Tested with three r187 (import map or bundler providing 'three').
 // Units are yours; the defaults assume 1 unit = 1 cm (a 3.6 cm hero, 0.08 cm card).
-import * as THREE from 'three';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js';
 import { paperSheet, normalMap as sheetNormal, printCard, rng, mix, shade, toRGB, toHex, shape as P2shape, validateOutline } from './paperkit-2d.js';
 import { Spring, FlapSpring, windSway, WalkField } from './paper-motion.js';
 export { Spring, FlapSpring, windSway, WalkField };

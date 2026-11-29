@@ -74,8 +74,9 @@
   body.touch .carbtn:active { transform: scale(.9); }
   .carbtn svg { width: 40px; height: 24px; fill: currentColor; }
   @media (max-width: 520px) { .passport-wrap { scale: .78; } }   /* phones: clear of the page's close button */
+  .oops { position: fixed; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80vw; margin: 0; padding: 12px 16px; border-radius: 8px;
+          background: #fbf4e4; color: #5a3a20; font: italic 14px/1.4 Georgia, serif; text-align: center; box-shadow: 0 6px 18px rgba(60, 36, 16, .25); }
 </style>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js", "papercraft/": "./" } }</script>
 </head>
 <body>
 <div class="keys" id="keys">
@@ -123,6 +124,16 @@
   });
   if (parent === window) document.body.classList.add('live');   // opened on its own: no page around it to say so
 </script>
-<script type="module" src="./scene.js"></script>
+<script>
+  // if the world cannot start here (an old browser, no WebGL), say so instead of folding forever
+  const fail = (msg) => {
+    if (window.__papercraft || document.querySelector('.oops')) return;
+    const d = document.createElement('p'); d.className = 'oops'; d.textContent = `the paper town couldn't start on this device (${String(msg || 'unknown error').slice(0, 160)})`;
+    document.body.appendChild(d); if (parent !== window) parent.postMessage({ papercraft: 'error', message: d.textContent }, '*');
+  };
+  addEventListener('error', (e) => fail(e.message || (e.target && e.target.src ? `couldn't load ${e.target.src.split('/').pop()}` : '')), true);
+  addEventListener('unhandledrejection', (e) => fail(e.reason && (e.reason.message || e.reason)));
+</script>
+<script type="module" src="./scene.js" onerror="fail('couldn\'t load the world')"></script>
 </body>
 </html>

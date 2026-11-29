@@ -18,10 +18,10 @@
 // LIFE     falling leaves, a flock of pigeons, chimney smoke from the standing houses, cloud shadows, squirrels that
 //          bolt, pigeons that peck, cats, boats drifting on the rivers, the car on the path
 // BANNED   flat vector fills, grey shadows, a sky or horizon, saturated greens, white halos
-import * as P2 from 'papercraft/lib/paperkit-2d.js';
-import { makeCard, boxFold, clusterLayout, keyed, BAKE, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
-import { bridge } from 'papercraft/examples/built-ground.js';
-import { createLife } from 'papercraft/lib/paper-life.js';
+import * as P2 from './lib/paperkit-2d.js';
+import { makeCard, boxFold, clusterLayout, keyed, BAKE, paperMaterial } from './lib/paperkit-3d.js';
+import { bridge } from './examples/built-ground.js';
+import { createLife } from './lib/paper-life.js';
 import { createHarness } from './harness.js';
 
 const Q = new URLSearchParams(location.search), BAKING = Q.has('bake');

@@ -12,11 +12,11 @@
 // Formats, safe areas and what scales with them: references/formats.md.
 // In your own project: copy assets/lib/ (and assets/examples/ only if you import one) and this file, keep it as it is,
 // and map "papercraft/" in your page's import map to the folder that holds lib/ (the template's index.html maps it to ../../).
-import * as THREE from 'three';
-import * as P2 from 'papercraft/lib/paperkit-2d.js';
-import { paperTextures, paperMaterial, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from 'papercraft/lib/paperkit-3d.js';
-import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from 'papercraft/lib/paper-sound.js';
-import { windSway } from 'papercraft/lib/paper-motion.js';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js';
+import * as P2 from './lib/paperkit-2d.js';
+import { paperTextures, paperMaterial, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from './lib/paperkit-3d.js';
+import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from './lib/paper-sound.js';
+import { windSway } from './lib/paper-motion.js';
 
 /** Measured light sets of the example world. The prints never change: only light, shadow tint, haze and grade. Night
  *  keeps every piece readable in its own printed colours under an even pale-blue moon (warm windows and lamp pools

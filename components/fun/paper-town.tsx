@@ -12,10 +12,15 @@ export default function PaperTown({ wake, live }: { wake: boolean; live: boolean
   const frame = useRef<HTMLIFrameElement>(null);
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { if (wake) setMounted(true); }, [wake]);
   useEffect(() => {
-    const onMessage = (e: MessageEvent) => { if (e.source === frame.current?.contentWindow && e.data?.papercraft === 'ready') setReady(true); };
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      if (e.data?.papercraft === 'ready') setReady(true);
+      if (e.data?.papercraft === 'error') setError(String(e.data.message));   // it could not start here: say so, not 'folding' forever
+    };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
@@ -44,7 +49,7 @@ export default function PaperTown({ wake, live }: { wake: boolean; live: boolean
         aria-hidden
         className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${ready ? 'opacity-0' : 'opacity-100'}`}
       />
-      {live && !ready && <p className="absolute bottom-6 left-1/2 -translate-x-1/2 font-serif text-sm italic text-[#fff6e4] [text-shadow:0_1px_3px_#5a3a20]">folding up the town…</p>}
+      {live && !ready && <p className="absolute bottom-6 left-1/2 max-w-[85vw] -translate-x-1/2 text-center font-serif text-sm italic text-[#fff6e4] [text-shadow:0_1px_3px_#5a3a20]">{error ?? 'folding up the town…'}</p>}
     </div>
   );
 }

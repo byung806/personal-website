@@ -4,7 +4,7 @@
 // userData.walk.heightAt(x, z) so the walk field (WalkField, ../lib/paper-motion.js) reads the same construction the
 // camera sees. Read them for the construction, the fold-flat order and the walk surface; build your own subject's
 // structures (a boardwalk, a pier, a temple stair, a space-station gantry) the same way, with your own prints.
-import * as THREE from 'three';
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js';
 import { makeCard, platform, boxFold } from '../lib/paperkit-3d.js';
 import { shape as P2shape, shade, rng } from '../lib/paperkit-2d.js';
 import { paintWall, paintHouse, paintRoof } from './countryside.js';   // the cottage's prints only
