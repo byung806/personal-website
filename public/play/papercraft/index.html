@@ -8,23 +8,61 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #cbbd96; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  /* the arrow keys, small and soft at the bottom: they fade in with the world and away for good at the first step */
-  .hint { position: fixed; z-index: 5; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(6px); pointer-events: none;
-          display: grid; grid-template-columns: repeat(3, 26px); gap: 4px; justify-items: center;
-          opacity: 0; transition: opacity .9s ease, transform .9s ease; }
-  .hint .k { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center;
-             background: rgba(255, 248, 232, .55); box-shadow: 0 2px 0 rgba(90, 58, 32, .35), 0 3px 8px rgba(90, 58, 32, .18);
-             color: #5a3a20; font: 600 13px/1 system-ui, sans-serif; }
+  /* the keys, floating over the hero's head (the world moves them every frame): the arrows until the first step,
+     C until the first drive */
+  .keys { position: fixed; z-index: 5; left: 0; top: 0; pointer-events: none; display: flex; align-items: flex-end; gap: 16px;
+          transform: translate(-50%, -100%); will-change: left, top; }
+  .keys .k { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center;
+             background: rgba(255, 250, 238, .92); box-shadow: 0 2px 0 rgba(90, 58, 32, .45), 0 4px 10px rgba(60, 36, 16, .25);
+             color: #5a3a20; font: 700 14px/1 system-ui, sans-serif; }
+  .keys .label { margin-top: 6px; font: italic 13px/1 Georgia, 'Times New Roman', serif; color: #fff8ea; letter-spacing: .03em;
+                 text-shadow: 0 1px 2px #5a3a20, 0 0 8px rgba(90, 58, 32, .6); white-space: nowrap; text-align: center; }
+  .hint, .drive-hint { opacity: 0; transform: translateY(6px); transition: opacity .7s ease, transform .7s ease; }
+  .hint { display: grid; grid-template-columns: repeat(3, 30px); gap: 4px; justify-items: center; }
   .hint .up { grid-area: 1 / 2; } .hint .lt { grid-area: 2 / 1; } .hint .dn { grid-area: 2 / 2; } .hint .rt { grid-area: 2 / 3; }
-  .hint .label { grid-area: 3 / 1 / 4 / 4; margin-top: 4px; font: italic 12px/1 Georgia, 'Times New Roman', serif; color: #fff6e4;
-                 letter-spacing: .04em; text-shadow: 0 1px 3px #5a3a20; white-space: nowrap; }
-  body.live .hint { opacity: .8; transform: translateX(-50%); }
-  body.live .hint.gone { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  .hint .label { grid-area: 3 / 1 / 4 / 4; }
+  .drive-hint { display: flex; flex-direction: column; align-items: center; }
+  body.live .hint:not(.gone), body.live .drive-hint.on:not(.gone) { opacity: 1; transform: none; }
+  /* the passport: a torn scrap of paper in the corner, one ink stamp per place; news is written under the stamps */
+  .passport-wrap { position: fixed; z-index: 6; top: 16px; left: 16px; pointer-events: none; transform-origin: 0 0;
+                   filter: drop-shadow(0 1px 0 rgba(90, 58, 32, .25)) drop-shadow(0 5px 10px rgba(60, 36, 16, .2));
+                   opacity: 0; transform: rotate(-2deg) translateY(-6px); transition: opacity .8s ease, transform .5s cubic-bezier(.3, 1.5, .5, 1); }
+  body.live .passport-wrap { opacity: .92; transform: rotate(-2deg); }
+  body.live .passport-wrap.news { opacity: 1; transform: rotate(-1deg) scale(1.06); }
+  .passport { padding: 11px 14px 9px; background: #eee0c2; color: #3a291c;
+              background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .36  0 0 0 0 .25  0 0 0 .22 0'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>"); }
+  .stamps { display: flex; gap: 5px; }
+  .stamp { position: relative; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; transform: rotate(var(--r));
+           border: 1.5px dashed rgba(122, 90, 60, .38); }
+  .stamp em { font: italic 8.5px/1 Georgia, 'Times New Roman', serif; color: rgba(122, 90, 60, .45); letter-spacing: .02em; }
+  .stamp.on { border: 2px solid rgba(178, 62, 40, .82); box-shadow: inset 0 0 0 2px rgba(238, 224, 194, 1), inset 0 0 0 3px rgba(178, 62, 40, .5); mix-blend-mode: multiply; }
+  .stamp.on em { color: rgba(178, 62, 40, .9); font: 700 6.5px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .03em; font-style: normal; }
+  .stamp.fresh { animation: thunk .5s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes thunk { 0% { transform: rotate(var(--r)) scale(1.9); opacity: 0; } 55% { transform: rotate(var(--r)) scale(.9); opacity: 1; } 100% { transform: rotate(var(--r)) scale(1); } }
+  .passport { position: relative; }
+  /* all seven: a big rubber stamp with a check across them, in the same red ink */
+  .complete { position: absolute; right: 14px; bottom: 5px; display: flex; align-items: center; gap: 3px; padding: 3px 9px 3px 6px;
+              border: 2.5px solid rgba(178, 62, 40, .85); border-radius: 6px; color: rgba(178, 62, 40, .9); mix-blend-mode: multiply;
+              font: 800 11px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase;
+              transform: rotate(-11deg); opacity: 0; pointer-events: none; }
+  .complete svg { width: 18px; height: 15px; fill: none; stroke: currentColor; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+  .passport.done .complete { opacity: .9; }
+  .passport.fresh-done .complete { animation: stamp-done .7s cubic-bezier(.2, 1.4, .4, 1); }
+  .passport.fresh-done .complete svg path { stroke-dasharray: 60; animation: draw-check .5s .35s ease-out both; }
+  @keyframes stamp-done { 0% { transform: rotate(-20deg) scale(2.4); opacity: 0; } 55% { transform: rotate(-9deg) scale(.92); opacity: .95; } 100% { transform: rotate(-11deg) scale(1); opacity: .9; } }
+  @keyframes draw-check { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
+  .line { margin: 0; height: 0; overflow: hidden; font: italic 13px/1.2 Georgia, 'Times New Roman', serif; color: #5a3a20; opacity: 0;
+          transition: height .35s ease, margin .35s ease, opacity .35s ease; white-space: nowrap; }
+  .passport .line { height: 16px; margin-top: 7px; opacity: .8; }
+  .passport.news .line { opacity: 1; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js", "papercraft/": "./" } }</script>
 </head>
 <body>
-<div class="hint" id="hint" aria-label="Use the arrow keys or WASD to walk"><span class="k up">↑</span><span class="k lt">←</span><span class="k dn">↓</span><span class="k rt">→</span><span class="label">walk anywhere</span></div>
+<div class="keys" id="keys">
+<div class="hint" id="hint" aria-label="Use the arrow keys or WASD to walk"><span class="k up">↑</span><span class="k lt">←</span><span class="k dn">↓</span><span class="k rt">→</span><span class="label">walk</span></div>
+<div class="drive-hint" id="drive-hint"><span class="k">C</span><span class="label">hop in the car</span></div>
+</div>
 <!-- Built with the papercraft kit by xikhar (github.com/xikhar/papercraft, MIT: see LICENSE.txt). -->
 <script>
   addEventListener('message', (e) => { if (e.data && e.data.papercraft === 'live') document.body.classList.toggle('live', !!e.data.live); });
@@ -32,6 +70,7 @@
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && parent !== window) parent.postMessage({ papercraft: 'escape' }, location.origin);
     if (/^(Arrow(Up|Down|Left|Right)|[wasdWASD])$/.test(e.key)) document.getElementById('hint').classList.add('gone');   // they know now
+    if (e.key === 'c' || e.key === 'C') document.getElementById('drive-hint').classList.add('gone');
   });
   if (parent === window) document.body.classList.add('live');   // opened on its own: no page around it to say so
 </script>

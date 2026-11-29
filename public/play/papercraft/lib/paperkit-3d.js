@@ -133,6 +133,9 @@ export const BAKE = { prints: null, record: null };
 const MATS = new Map(), GEOS = new Map();
 const hashPts = (pts) => { let h = 0; for (const [x, y] of pts) h = (h * 31 + Math.round(x * 997) * 7 + Math.round(y * 991)) | 0; return h; };
 // a baked print: the same shape as printCard's ({ canvas, glow, mean, box }), with textures cut from a baked atlas
+// a texture on a baked atlas's image: shares its upload. (clone() would flag the shared image as changed and upload
+// the whole atlas again for every card.)
+function onAtlas(base) { const t = new THREE.Texture(); t.source = base.source; t.flipY = base.flipY; t.version = 1; return t; }
 function bakedPrint(key) {
   const b = BAKE.prints && BAKE.prints.get(key);
   return b ? { baked: b, glow: b.glow ? true : null, mean: b.mean, box: b.box } : null;
@@ -211,7 +214,7 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
   const tint = new THREE.Color().setRGB(k * (1 + (k - 1) * 0.35), k, k * (1 - (k - 1) * 0.5));
   const faceMat = (print, flip) => {
     const B = print.baked;
-    const tex = B ? B.tex.clone() : new THREE.CanvasTexture(print.canvas);   // a baked atlas: a clone shares its upload
+    const tex = B ? onAtlas(B.tex) : new THREE.CanvasTexture(print.canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = paper.map.anisotropy;
     const { x0, y0, w, h } = front.box;
@@ -222,7 +225,7 @@ export function makeCard(pts, { paint = null, paper, thickness = 0.08, edgeWidth
     const m = paperMaterial({ map: tex, normalMap: paper.normalMap, normalScale: 0.7 }); // fibre you can see at 1-3 px
     m.color.copy(tint);
     if (print.glow && !flip) { // lit panes: an emissive map; HDR values > 1 turn into bokeh discs in the lens blur
-      const e = B ? B.glow.tex.clone() : new THREE.CanvasTexture(print.glow); e.colorSpace = THREE.SRGBColorSpace;
+      const e = B ? onAtlas(B.glow.tex) : new THREE.CanvasTexture(print.glow); e.colorSpace = THREE.SRGBColorSpace;
       e.repeat.set((flip ? -1 : 1) / w, 1 / h); e.offset.set(flip ? front.box.x1 / w : -x0 / w, -y0 / h);
       if (B) atlas(e, B.glow.rect);
       m.emissiveMap = e; m.emissive.set(glowColor); m.emissiveIntensity = glow;

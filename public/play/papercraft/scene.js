@@ -52,8 +52,18 @@ const pathD = (x, z) => wrap(qP(x, z), PP) / Math.hypot(...grad(qP, x, z));
 // region: > 0.42 town, < -0.38 woods, between: meadow
 const region = (x, z) => Math.sin(x * 0.021 + 0.7) * Math.sin(z * 0.026 + 1.9) + 0.5 * Math.sin(x * 0.013 - z * 0.017 + 3.1);
 const TOWN = 0.42, WOODS = -0.38;
+// between town and woods, a second slow field picks farm (patchwork fields), orchard (apple rows) or meadow
+const kindF = (x, z) => Math.sin(x * 0.017 + 2.3) * Math.cos(z * 0.019 + 0.4) + 0.4 * Math.sin((x + z) * 0.011 + 1.2);
+const FARM = 0.3, ORCHARD = -0.4, PATCH = [22, 16];
+const zone = (x, z) => { const r = region(x, z); if (r > TOWN) return 'town'; if (r < WOODS) return 'woods'; const k = kindF(x, z); return k > FARM ? 'farm' : k < ORCHARD ? 'orchard' : 'meadow'; };
+// ponds: the high spots of a third field, kept off rivers, paths, towns and woods (soft, so their banks stay round)
+const POND = 1.5;
+const pond = (x, z) => { const r = region(x, z);
+  return Math.sin(x * 0.09 + 1.7) * Math.sin(z * 0.11 + 0.3) + 0.6 * Math.sin(x * 0.05 - z * 0.07 + 2.9) + 0.5 * Math.sin(x * 0.023 + z * 0.031)
+    - 0.3 * Math.max(0, 9 - Math.abs(riverD(x, z))) - 0.3 * Math.max(0, 5 - Math.abs(pathD(x, z))) - 3 * Math.max(0, r - (TOWN - 0.1)) - 3 * Math.max(0, WOODS + 0.1 - r); };
 const f6 = (v) => v.toFixed(6);
 const GROUND_GLSL = /* glsl */`
+uniform vec3 gWheat, gCrop, gSoil, gHedge, gPond, gLily;
 uniform vec3 gGround, gWash, gWarm, gPark, gWoods, gTown, gStreet, gBank, gRiver, gDeep, gFoam, gPath, gPathHi, gFringe, gLeafA, gLeafB, gLeafC, gTick;
 // smoothstep that also runs downhill (GLSL's is undefined for edge0 > edge1)
 float ss( float a, float b, float x ) { float t = clamp( ( x - a ) / ( b - a ), 0.0, 1.0 ); return t * t * ( 3.0 - 2.0 * t ); }
@@ -69,6 +79,9 @@ float wrapP( float q, float P ) { return q - P * floor( q / P + 0.5 ); }
 float riverD( vec2 p ) { vec2 g = vec2( qR( p + vec2( 0.5, 0.0 ) ) - qR( p - vec2( 0.5, 0.0 ) ), qR( p + vec2( 0.0, 0.5 ) ) - qR( p - vec2( 0.0, 0.5 ) ) ); return wrapP( qR( p ), ${PR}.0 ) / length( g ); }
 float pathD( vec2 p ) { vec2 g = vec2( qP( p + vec2( 0.5, 0.0 ) ) - qP( p - vec2( 0.5, 0.0 ) ), qP( p + vec2( 0.0, 0.5 ) ) - qP( p - vec2( 0.0, 0.5 ) ) ); return wrapP( qP( p ), ${PP}.0 ) / length( g ); }
 float region( vec2 p ) { return sin( p.x * 0.021 + 0.7 ) * sin( p.y * 0.026 + 1.9 ) + 0.5 * sin( p.x * 0.013 - p.y * 0.017 + 3.1 ); }
+float kindF( vec2 p ) { return sin( p.x * 0.017 + 2.3 ) * cos( p.y * 0.019 + 0.4 ) + 0.4 * sin( ( p.x + p.y ) * 0.011 + 1.2 ); }
+float pondV( vec2 p, float r, float rd, float pd ) { return sin( p.x * 0.09 + 1.7 ) * sin( p.y * 0.11 + 0.3 ) + 0.6 * sin( p.x * 0.05 - p.y * 0.07 + 2.9 ) + 0.5 * sin( p.x * 0.023 + p.y * 0.031 )
+  - 0.3 * max( 0.0, 9.0 - abs( rd ) ) - 0.3 * max( 0.0, 5.0 - abs( pd ) ) - 3.0 * max( 0.0, r - ${TOWN - 0.1} ) - 3.0 * max( 0.0, ${WOODS + 0.1} - r ); }
 float inside( float e ) { return ss( 0.05, -0.05, e ); }   // a cut edge: e < 0 inside
 // a short mark in a cell (a ripple, a leaf, a tick): its distance field, in units
 float dash( vec2 p, float cell, float keep, float len, float seed ) {
@@ -87,9 +100,21 @@ vec3 groundColor( vec2 p ) {
   col = mix( col, gPark, ( 1.0 - town ) * ( 1.0 - woods ) * ss( 0.42, 0.75, gFbm( p * 0.05 + 9.0 ) ) * 0.65 );
   col = mix( col, gWoods, woods * 0.75 );
   col = mix( col, gTown, town * 0.55 );
+  // farms: a patchwork of fields, each ploughed its own way in its own crop, hedgerows between them
+  float kf = kindF( p ), open = ( 1.0 - town ) * ( 1.0 - woods ), farm = open * ss( ${FARM - 0.08}, ${FARM + 0.08}, kf ), orchard = open * ss( ${ORCHARD + 0.08}, ${ORCHARD - 0.08}, kf );
+  vec2 pc = floor( p / vec2( ${PATCH[0]}.0, ${PATCH[1]}.0 ) ), lp = p - pc * vec2( ${PATCH[0]}.0, ${PATCH[1]}.0 );
+  float ph = gHash( pc + 61.0 ), pk = gHash( pc + 17.0 ), ang = ph < 0.5 ? 0.0 : ph < 0.75 ? 0.6 : -0.6;
+  float fur = ss( 0.25, 0.55, abs( fract( ( lp.x * sin( ang ) + lp.y * cos( ang ) ) / 1.1 ) - 0.5 ) * 2.0 );
+  vec3 crop = pk < 0.34 ? gWheat : pk < 0.67 ? gCrop : gSoil;
+  vec3 field = mix( crop, crop * 0.8, fur );
+  float hedge = min( min( lp.x, ${PATCH[0]}.0 - lp.x ), min( lp.y, ${PATCH[1]}.0 - lp.y ) ) + ( gNoise( p * 1.5 ) - 0.5 ) * 0.4;
+  field = mix( gHedge, field, ss( 0.3, 0.75, hedge ) );
+  col = mix( col, field, farm * 0.92 );
+  // orchards: the grass mown in stripes between the rows
+  col = mix( col, col * ( fract( p.x / 5.0 ) < 0.5 ? 1.05 : 0.92 ), orchard );
   col *= 1.0 - 0.07 * ss( 0.025, 0.0, abs( n1 - 0.55 ) );
   // fallen leaves gathered in drifts, grass ticks between them (not on the town's ground)
-  float drift = ss( 0.5, 0.75, gFbm( p * 0.09 + 21.0 ) ) * ( 1.0 - town );
+  float drift = ss( 0.5, 0.75, gFbm( p * 0.09 + 21.0 ) ) * ( 1.0 - town ) * ( 1.0 - farm );
   float lf = dash( p, 0.55, 0.55 * drift, 0.24, 11.0 );
   vec3 leaf = gHash( floor( p / 0.55 ) + 4.0 ) < 0.4 ? gLeafA : gHash( floor( p / 0.55 ) + 9.0 ) < 0.5 ? gLeafB : gLeafC;
   col = mix( col, leaf, ss( 0.075, 0.035, lf ) * 0.85 );
@@ -99,15 +124,21 @@ vec3 groundColor( vec2 p ) {
   float st = inside( abs( zs - 1.7 ) - 0.95 - ( gNoise( p * 1.7 ) - 0.5 ) * 0.2 ) * town;
   col = mix( col, gStreet, st );
   col = mix( col, gStreet * 0.88, st * ss( 0.06, 0.03, dash( p, 0.4, 0.5, 0.12, 51.0 ) ) );
+  float pd = pathD( p ), rd = riverD( p );
+  // ponds: a torn bank, still water, lily pads
+  float pv = pondV( p, reg, rd, pd ), pn = ( gNoise( p * 1.4 + 3.0 ) - 0.5 ) * 0.05;
+  col = mix( col, gFringe, ss( 0.05, 0.0, abs( pv - ${POND - 0.14} - pn ) ) * 0.5 );
+  col = mix( col, gBank, ss( ${POND - 0.15}, ${POND - 0.13}, pv + pn ) );
+  float pw = ss( ${POND - 0.01}, ${POND + 0.01}, pv + pn );
+  col = mix( col, gPond, pw );
+  col = mix( col, gLily, pw * ss( 0.2, 0.14, dash( p * vec2( 1.0, 1.6 ), 1.3, 0.3, 0.05, 101.0 ) ) );
   // the path: a torn strip of pale paper with a worn centre and grit
-  float pd = pathD( p );
   float pe = abs( pd ) - 1.3 - ( gNoise( p * 2.1 ) - 0.5 ) * 0.24;
   col = mix( col, gFringe, ss( 0.12, 0.0, abs( pe ) ) * 0.35 );
   col = mix( col, gPath, inside( pe ) );
   col = mix( col, gPathHi, ss( 0.75, 0.25, abs( pd ) ) * 0.45 );
   col = mix( col, gPath * 0.72, inside( pe ) * ss( 0.05, 0.02, dash( p, 0.45, 0.35, 0.06, 71.0 ) ) * 0.6 );
   // the river: a torn pale bank, the slate water, a deeper channel, ripples
-  float rd = riverD( p );
   float be = abs( rd ) - 3.5 - ( gNoise( p * 1.3 ) - 0.5 ) * 0.4;
   col = mix( col, gFringe, ss( 0.14, 0.0, abs( be ) ) * 0.5 );
   col = mix( col, gBank, inside( be ) );
@@ -122,7 +153,7 @@ vec3 groundColor( vec2 p ) {
 `;
 
 const H = createHarness({ ground: C.ground, view: { pitch: 47, dist: 46, target: [0, 1.5, 0] }, play: true, autoOpen: false,
-  maxPixelRatio: 1.25, adaptive: true, light: { mapSize: 2048, shadowExtent: 34 },
+  maxPixelRatio: 1.25, adaptive: true, walkSpeed: 1.35, light: { mapSize: 2048, shadowExtent: 34 },
   lens: { dofScale: 0.5, samples: 2, taps: 16, ao: 0 } });   // the lighter lens: about half the frame time of the kit's
 
 // ---- the art: prints for the pieces (each is printed once per variant, or baked) ------------------------------
@@ -205,6 +236,54 @@ const K = {
   cat: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#3a3432'); D.poly(g, [[-0.5, 0.18], [-0.7, 0.8], [-0.62, 0.82], [-0.42, 0.24]]); D.ell(g, -0.05, 0.3, 0.4, 0.24); D.ell(g, 0.36, 0.56, 0.18, 0.17); D.poly(g, [[0.24, 0.66], [0.27, 0.84], [0.36, 0.7]]); D.poly(g, [[0.4, 0.7], [0.48, 0.86], [0.52, 0.66]]); D.rect(g, -0.32, 0, 0.1, 0.2); D.rect(g, 0.16, 0, 0.1, 0.2); g.fillStyle = i('#f0e2c4', 'print'); D.ell(g, 0.36, 0.48, 0.08, 0.06); g.fillStyle = i('#e8c04a', 'print'); D.ell(g, 0.42, 0.58, 0.025, 0.03); }, { w: 1.6, h: 1.0, name: 'cat' }),
   sternwheeler: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#f1e4c6'); D.poly(g, [[-1.6, 0.4], [1.8, 0.4], [1.4, 0], [-1.5, 0]]); D.rect(g, -1.2, 0.4, 2.4, 0.5); D.rect(g, -0.8, 0.9, 1.6, 0.4); g.fillStyle = i('#2a2a30'); D.rect(g, 0.25, 1.2, 0.16, 0.8); D.rect(g, 0.55, 1.2, 0.16, 0.8); g.fillStyle = i('#b8362e'); D.ell(g, -1.75, 0.5, 0.5, 0.5); D.rect(g, -1.2, 0.36, 2.4, 0.08); g.fillStyle = i('#7a2420', 'print'); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI; D.rect(g, -1.75 - Math.cos(a) * 0.45, 0.5 - Math.sin(a) * 0.45, 0.06, 0.06); } g.fillStyle = i('#3c3a46', 'print'); for (let k = 0; k < 5; k++) D.rect(g, -1.0 + k * 0.45, 0.58, 0.24, 0.18); }, { w: 4.6, h: 2.2, name: 'sternwheeler' }),
   barge: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#8a4a32'); D.poly(g, [[-2.2, 0.5], [2.2, 0.5], [2.0, 0], [-2.0, 0]]); g.fillStyle = i('#2e2a2a'); for (let k = 0; k < 4; k++) D.ell(g, -1.5 + k * 1.0, 0.5, 0.52, 0.3); g.fillStyle = i('#6a3424', 'print'); D.rect(g, -2.1, 0.22, 4.2, 0.06); }, { w: 4.6, h: 0.9, name: 'coal barge' }),
+  // the farms
+  haystack: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#d9b45a'); D.ell(g, 0, 0.55, 1.0, 0.62); D.rect(g, -1.0, 0, 2.0, 0.55); g.fillStyle = i('#c39a3e', 'print'); for (let k = -3; k <= 3; k++) D.rect(g, k * 0.26 - 0.02, 0.08, 0.04, 0.9 - Math.abs(k) * 0.08); g.fillStyle = i('#b2873a'); D.rect(g, -1.02, 0.36, 2.04, 0.12, 0.04); }, { w: 2.2, h: 1.3, name: 'haystack' }),
+  scarecrow: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#6b4a2c'); D.rect(g, -0.06, 0, 0.12, 2.2); g.fillStyle = i(pick(['#3f6a8a', '#8a3a2c', '#5a6a3a'])); D.poly(g, [[-0.8, 1.55], [0.8, 1.55], [0.6, 1.75], [0.32, 1.85], [0.3, 1.0], [-0.3, 1.0], [-0.32, 1.85], [-0.6, 1.75]]); g.fillStyle = i('#c9a36a'); D.ell(g, 0, 2.08, 0.24, 0.26); g.fillStyle = i('#5b3a22'); D.poly(g, [[-0.45, 2.22], [0.45, 2.22], [0.2, 2.3], [0.12, 2.6], [-0.14, 2.6], [-0.2, 2.3]]); g.fillStyle = i('#2a1608', 'print'); D.ell(g, -0.08, 2.1, 0.03, 0.03); D.ell(g, 0.08, 2.1, 0.03, 0.03); g.fillStyle = i('#e0ac38', 'print'); D.rect(g, -0.8, 1.52, 0.12, 0.1); D.rect(g, 0.68, 1.52, 0.12, 0.1); g.fillStyle = i('#8a3a22', 'print'); D.rect(g, -0.3, 1.25, 0.6, 0.06); }, { w: 1.8, h: 2.7, name: 'scarecrow' }),
+  fence: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#8a6440'); for (const x of [-1.7, 0, 1.7]) D.rect(g, x - 0.07, 0, 0.14, 1.0, 0.03); g.fillStyle = i('#9c7450'); D.rect(g, -1.8, 0.62, 3.6, 0.12, 0.03); D.rect(g, -1.8, 0.3, 3.6, 0.12, 0.03); }, { w: 3.7, h: 1.05, name: 'fence' }),
+  silo: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#b8b0a0'); D.rect(g, -0.8, 0, 1.6, 4.4); g.fillStyle = i('#8a8f96'); D.ell(g, 0, 4.4, 0.8, 0.75); g.fillStyle = i('#9a9284', 'print'); for (let y = 0.4; y < 4.4; y += 0.55) D.rect(g, -0.8, y, 1.6, 0.04); g.fillStyle = i('#6b5a4a', 'print'); D.rect(g, 0.3, 0.5, 0.06, 3.6); }, { w: 1.8, h: 5.2, name: 'silo' }),
+  watertower: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#6b5a4a'); D.poly(g, [[-0.95, 0], [-0.8, 0], [-0.55, 3.6], [-0.7, 3.6]]); D.poly(g, [[0.8, 0], [0.95, 0], [0.7, 3.6], [0.55, 3.6]]); D.rect(g, -0.8, 1.6, 1.6, 0.08); g.fillStyle = i('#9c6a4a'); D.rect(g, -1.0, 3.5, 2.0, 1.6, 0.1); g.fillStyle = i('#5e5a66'); D.poly(g, [[-1.1, 5.05], [1.1, 5.05], [0, 5.9]]); g.fillStyle = i('#7e5238', 'print'); for (const y of [3.85, 4.25, 4.65]) D.rect(g, -1.0, y, 2.0, 0.05); }, { w: 2.4, h: 6.0, name: 'water tower' }),
+  sheep: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#2e2826'); D.rect(g, -0.38, 0, 0.09, 0.35); D.rect(g, 0.24, 0, 0.09, 0.35); g.fillStyle = i('#f1e9da'); for (const [x, y, r] of [[-0.35, 0.52, 0.24], [-0.1, 0.6, 0.27], [0.15, 0.55, 0.25], [-0.2, 0.4, 0.22], [0.1, 0.4, 0.22]]) D.ell(g, x, y, r, r * 0.9); g.fillStyle = i('#2e2826'); D.ell(g, 0.46, 0.62, 0.15, 0.12, -0.4); D.ell(g, 0.4, 0.74, 0.07, 0.04, 0.5); g.fillStyle = i('#f1e9da', 'print'); D.ell(g, 0.5, 0.66, 0.025, 0.025); }, { w: 1.4, h: 0.95, name: 'sheep' }),
+  cow: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#e9e2d4'); for (const x of [-0.8, -0.45, 0.35, 0.6]) D.rect(g, x, 0, 0.14, 0.55); D.rect(g, -0.9, 0.45, 1.7, 0.7, 0.25); D.rect(g, 0.72, 0.8, 0.4, 0.42, 0.12); g.fillStyle = i('#2e2826', 'print'); D.ell(g, -0.45, 0.85, 0.25, 0.18, 0.3); D.ell(g, 0.2, 0.7, 0.18, 0.14); D.ell(g, 0.95, 1.08, 0.1, 0.06); g.fillStyle = i('#e3a093', 'print'); D.rect(g, 0.96, 0.82, 0.18, 0.14, 0.05); g.fillStyle = i('#2a1608', 'print'); D.ell(g, 0.9, 1.04, 0.025, 0.025); g.fillStyle = i('#d9c28a'); D.poly(g, [[0.78, 1.2], [0.7, 1.34], [0.84, 1.24]]); }, { w: 2.3, h: 1.4, name: 'cow' }),
+  // the woods
+  deer: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#9a6238'); for (const x of [-0.5, -0.3, 0.3, 0.48]) D.rect(g, x - 0.045, 0, 0.09, 0.75); D.ell(g, 0, 0.88, 0.62, 0.26); D.poly(g, [[0.42, 0.9], [0.62, 1.32], [0.78, 1.3], [0.62, 0.86]]); D.ell(g, 0.78, 1.36, 0.17, 0.11, -0.3); g.fillStyle = i('#5e3a22'); D.poly(g, [[0.7, 1.45], [0.62, 1.75], [0.66, 1.76], [0.74, 1.55], [0.82, 1.7], [0.86, 1.68], [0.76, 1.46]]); g.fillStyle = i('#f0dcb8', 'print'); D.ell(g, -0.58, 0.96, 0.08, 0.1); for (const [x, y] of [[-0.3, 0.98], [-0.1, 1.02], [0.1, 0.98], [-0.2, 0.86]]) D.ell(g, x, y, 0.035, 0.035); g.fillStyle = i('#2a1608', 'print'); D.ell(g, 0.82, 1.38, 0.025, 0.025); D.ell(g, 0.93, 1.33, 0.03, 0.025); }, { w: 1.8, h: 1.8, name: 'deer' }),
+  fox: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#d06a2a'); D.ell(g, -0.55, 0.42, 0.32, 0.14, 0.5); D.ell(g, 0, 0.36, 0.38, 0.16); D.rect(g, -0.28, 0, 0.07, 0.3); D.rect(g, 0.22, 0, 0.07, 0.3); D.ell(g, 0.42, 0.5, 0.16, 0.13); D.poly(g, [[0.36, 0.58], [0.38, 0.76], [0.46, 0.6]]); D.poly(g, [[0.48, 0.6], [0.54, 0.76], [0.58, 0.56]]); D.poly(g, [[0.52, 0.48], [0.72, 0.44], [0.54, 0.4]]); g.fillStyle = i('#f4e8d6', 'print'); D.ell(g, -0.82, 0.56, 0.08, 0.06, 0.5); D.ell(g, 0.48, 0.42, 0.08, 0.04); g.fillStyle = i('#2a1608', 'print'); D.ell(g, 0.46, 0.53, 0.022, 0.022); D.ell(g, 0.72, 0.44, 0.03, 0.025); }, { w: 1.8, h: 0.85, name: 'fox' }),
+  rabbit: () => P2.drawnPiece((g, i) => { g.fillStyle = i(pick(['#b9a68a', '#8a7460', '#d8cbb4'])); D.ell(g, -0.05, 0.22, 0.24, 0.2); D.ell(g, 0.18, 0.4, 0.13, 0.12); D.ell(g, 0.14, 0.66, 0.04, 0.16, -0.15); D.ell(g, 0.22, 0.66, 0.04, 0.15, 0.15); g.fillStyle = i('#f4ecdc'); D.ell(g, -0.28, 0.24, 0.07, 0.07); g.fillStyle = i('#2a1608', 'print'); D.ell(g, 0.24, 0.42, 0.022, 0.022); }, { w: 0.8, h: 0.85, name: 'rabbit' }),
+  mushrooms: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#efe2c8'); D.rect(g, -0.32, 0, 0.12, 0.36, 0.04); D.rect(g, 0.12, 0, 0.1, 0.26, 0.04); D.rect(g, 0.38, 0, 0.07, 0.17, 0.03); g.fillStyle = i(pick(['#c23a2c', '#b8742e'])); D.ell(g, -0.26, 0.4, 0.26, 0.15); D.ell(g, 0.17, 0.29, 0.19, 0.11); D.ell(g, 0.41, 0.19, 0.12, 0.07); g.fillStyle = i('#f6efe0', 'print'); for (const [x, y] of [[-0.36, 0.44], [-0.18, 0.47], [-0.25, 0.37], [0.12, 0.32], [0.23, 0.3], [0.41, 0.21]]) D.ell(g, x, y, 0.035, 0.03); }, { w: 1.2, h: 0.6, name: 'mushrooms' }),
+  log: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#7a5232'); D.rect(g, -1.1, 0, 2.1, 0.55, 0.2); g.fillStyle = i('#c9a070'); D.ell(g, 1.0, 0.27, 0.16, 0.27); g.fillStyle = i('#9a7048', 'print'); D.ell(g, 1.0, 0.27, 0.08, 0.14); for (const x of [-0.7, -0.2, 0.3]) D.rect(g, x, 0.16, 0.3, 0.03); g.fillStyle = i('#6c7a3a'); D.ell(g, -0.6, 0.55, 0.25, 0.08); }, { w: 2.4, h: 0.7, name: 'log' }),
+  tent: () => P2.drawnPiece((g, i) => { g.fillStyle = i(pick(['#d9822b', '#3f6a8a', '#b8452e'])); D.poly(g, [[-1.2, 0], [1.2, 0], [0, 1.7]]); g.fillStyle = i('#00000022'); D.poly(g, [[-0.05, 0], [0.55, 0], [0, 1.6]]); g.fillStyle = i('#3a2a20'); D.poly(g, [[-0.4, 0], [-0.05, 0], [-0.05, 1.0]]); g.fillStyle = i('#6b4a2c'); D.rect(g, -0.04, 1.6, 0.08, 0.25); }, { w: 2.6, h: 1.9, name: 'tent' }),
+  campfire: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#8a8478'); for (const x of [-0.45, -0.15, 0.15, 0.45]) D.ell(g, x, 0.08, 0.14, 0.09); g.fillStyle = i('#e0602a'); D.poly(g, [[-0.3, 0.1], [0.3, 0.1], [0.18, 0.45], [0.05, 0.35], [0, 0.75], [-0.08, 0.4], [-0.2, 0.5]]); g.fillStyle = i('#f6c04a'); D.poly(g, [[-0.14, 0.1], [0.14, 0.1], [0.06, 0.38], [0, 0.3], [-0.06, 0.42]]); g.fillStyle = i('#6b4a2c'); D.rect(g, -0.45, 0.06, 0.9, 0.08, 0.03); }, { w: 1.2, h: 0.8, name: 'campfire' }),
+  // the ponds and orchards
+  reeds: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#7c7a48'); for (const [x, h, a] of [[-0.5, 1.1, -0.15], [-0.25, 1.4, -0.05], [0, 1.2, 0.05], [0.25, 1.5, 0.1], [0.5, 1.0, 0.2]]) D.poly(g, [[x - 0.04, 0], [x + 0.04, 0], [x + a + 0.02, h], [x + a - 0.02, h]]); g.fillStyle = i('#6a4228'); for (const [x, h, a] of [[-0.25, 1.4, -0.05], [0.25, 1.5, 0.1]]) D.rect(g, x + a * 0.8 - 0.06, h * 0.78, 0.12, 0.3, 0.06); }, { w: 1.4, h: 1.6, name: 'reeds' }),
+  duck: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#9a8a72'); D.ell(g, -0.05, 0.18, 0.34, 0.16); D.poly(g, [[-0.34, 0.2], [-0.5, 0.32], [-0.36, 0.12]]); g.fillStyle = i('#2f6a4a'); D.ell(g, 0.24, 0.42, 0.12, 0.11); D.rect(g, 0.18, 0.2, 0.1, 0.2); g.fillStyle = i('#e0a030'); D.poly(g, [[0.34, 0.42], [0.48, 0.38], [0.34, 0.36]]); g.fillStyle = i('#f1e9da', 'print'); D.rect(g, 0.16, 0.28, 0.14, 0.03); g.fillStyle = i('#2a1608', 'print'); D.ell(g, 0.27, 0.45, 0.02, 0.02); }, { w: 1.0, h: 0.6, name: 'duck' }),
+  crate: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#a87a4a'); D.rect(g, -0.5, 0, 1.0, 0.55, 0.03); g.fillStyle = i(pick(['#c23a2c', '#d8a83a'])); for (const x of [-0.34, -0.12, 0.1, 0.32]) D.ell(g, x, 0.6, 0.12, 0.11); g.fillStyle = i('#8a5e36', 'print'); D.rect(g, -0.5, 0.25, 1.0, 0.05); }, { w: 1.1, h: 0.75, name: 'apple crate' }),
+  // the towns and the meadows' follies
+  stall: () => { const c = pick(['#c23a2c', '#3f6a8a', '#2f5a52']); return P2.drawnPiece((g, i) => { g.fillStyle = i('#7a5232'); D.rect(g, -1.25, 0, 0.1, 2.1); D.rect(g, 1.15, 0, 0.1, 2.1); g.fillStyle = i('#a87a4a'); D.rect(g, -1.3, 0, 2.6, 0.9, 0.04); g.fillStyle = i('#f2e8d4'); D.poly(g, [[-1.45, 2.0], [1.45, 2.0], [1.3, 2.5], [-1.3, 2.5]]); g.fillStyle = i(c, 'print'); for (let k = 0; k < 6; k += 2) D.poly(g, [[-1.45 + k * 0.483, 2.0], [-1.45 + (k + 1) * 0.483, 2.0], [-1.3 + (k + 1) * 0.433, 2.5], [-1.3 + k * 0.433, 2.5]]); g.fillStyle = i('#e88a34'); for (const x of [-0.9, -0.55, -0.2]) D.ell(g, x, 1.02, 0.18, 0.15); g.fillStyle = i(pick(['#9aa04a', '#c23a2c', '#e0ac38'])); for (const x of [0.2, 0.5, 0.8]) D.ell(g, x, 1.0, 0.16, 0.12); }, { w: 3.0, h: 2.6, name: 'market stall' }); },
+  gazebo: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#efe6d2'); for (const x of [-1.3, -0.45, 0.45, 1.3]) D.rect(g, x - 0.08, 0.25, 0.16, 1.9); D.rect(g, -1.5, 0, 3.0, 0.3, 0.05); D.rect(g, -1.4, 0.75, 2.8, 0.1); g.fillStyle = i('#4f6a5a'); D.poly(g, [[-1.75, 2.1], [1.75, 2.1], [0.2, 3.2], [-0.2, 3.2]]); g.fillStyle = i('#e7b62e'); D.ell(g, 0, 3.3, 0.14, 0.14); g.fillStyle = i('#d9cdb4', 'print'); for (let x = -1.3; x < 1.3; x += 0.2) D.rect(g, x, 0.3, 0.05, 0.45); }, { w: 3.6, h: 3.5, name: 'gazebo' }),
+  steeple: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#ece3cf'); D.rect(g, -0.5, 0, 1.0, 2.2); g.fillStyle = i('#535767'); D.poly(g, [[-0.62, 2.15], [0.62, 2.15], [0, 4.0]]); g.fillStyle = i('#e7b62e'); D.rect(g, -0.04, 3.95, 0.08, 0.6); D.rect(g, -0.2, 4.28, 0.4, 0.08); g.fillStyle = i('#3c3a46', 'print'); D.ell(g, 0, 1.45, 0.22, 0.3); D.rect(g, -0.22, 1.1, 0.44, 0.35); }, { w: 1.4, h: 4.6, name: 'steeple' }),
+  windmill: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#efe3c8'); D.poly(g, [[-1.0, 0], [1.0, 0], [0.6, 4.2], [-0.6, 4.2]]); g.fillStyle = i('#8a4a32'); D.poly(g, [[-0.8, 4.1], [0.8, 4.1], [0.5, 4.8], [-0.5, 4.8]]); g.fillStyle = i('#6b4a2c'); D.rect(g, -0.25, 0, 0.5, 0.9, 0.2); g.fillStyle = i('#3c3a46', 'print'); D.rect(g, -0.15, 2.6, 0.3, 0.4, 0.05); }, { w: 2.1, h: 4.9, name: 'windmill' }),
+  sails: () => P2.drawnPiece((g, i) => {
+    const arm = (a, pts) => pts.map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a), 2.5 + x * Math.sin(a) + y * Math.cos(a)]);
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.3; g.fillStyle = i('#6b4a2c'); D.poly(g, arm(a, [[-0.06, 0], [0.06, 0], [0.06, 2.4], [-0.06, 2.4]])); g.fillStyle = i('#f3ead6'); D.poly(g, arm(a, [[0.08, 0.5], [0.6, 0.5], [0.6, 2.3], [0.08, 2.3]])); g.fillStyle = i('#c9b896', 'print'); for (let r = 0.8; r < 2.3; r += 0.4) D.poly(g, arm(a, [[0.08, r], [0.6, r], [0.6, r + 0.04], [0.08, r + 0.04]])); }
+    g.fillStyle = i('#8a4a32'); D.ell(g, 0, 2.5, 0.2, 0.2);
+  }, { w: 5, h: 5, name: 'windmill sails' }),
+  ferrisStand: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#c23a2c'); D.poly(g, [[-2.2, 0], [-1.9, 0], [0.12, 4.3], [-0.12, 4.3]]); D.poly(g, [[1.9, 0], [2.2, 0], [0.12, 4.3], [-0.12, 4.3]]); D.rect(g, -1.4, 1.2, 2.8, 0.12); g.fillStyle = i('#e7b62e'); D.ell(g, 0, 4.3, 0.22, 0.22); }, { w: 4.6, h: 4.6, name: 'ferris wheel stand' }),
+  ferrisWheel: () => P2.drawnPiece((g, i) => {
+    g.fillStyle = i('#f3ead6'); D.ell(g, 0, 3.4, 3.2, 3.2);
+    g.fillStyle = i('#c23a2c', 'print'); g.beginPath(); g.ellipse(0, 3.4, 3.2, 3.2, 0, 0, 7); g.ellipse(0, 3.4, 3.0, 3.0, 0, 0, 7, true); g.fill();
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; g.fillStyle = i('#d9cdb4', 'print'); g.save(); g.translate(0, 3.4); g.rotate(a); g.fillRect(-0.03, 0, 0.06, 3.0); g.restore();
+      g.fillStyle = i(['#3f6a8a', '#e7b62e', '#2f5a52', '#d9822b'][k % 4]); D.rect(g, Math.cos(a) * 2.75 - 0.25, 3.4 + Math.sin(a) * 2.75 - 0.22, 0.5, 0.4, 0.08); }
+    g.fillStyle = i('#e7b62e'); D.ell(g, 0, 3.4, 0.25, 0.25);
+  }, { w: 6.8, h: 6.8, name: 'ferris wheel' }),
+  balloon: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#c23a2c'); D.ell(g, 0, 3.0, 1.6, 1.8); D.poly(g, [[-1.3, 2.0], [1.3, 2.0], [0.4, 0.9], [-0.4, 0.9]]); g.fillStyle = i('#f2d27a', 'print'); D.ell(g, 0, 3.0, 0.55, 1.75); g.fillStyle = i('#3f6a8a', 'print'); D.rect(g, -1.6, 2.7, 3.2, 0.22); g.fillStyle = i('#6b4a2c'); D.rect(g, -0.32, 0, 0.64, 0.45, 0.06); D.poly(g, [[-0.4, 0.95], [-0.36, 0.95], [-0.28, 0.45], [-0.32, 0.45]]); D.poly(g, [[0.36, 0.95], [0.4, 0.95], [0.32, 0.45], [0.28, 0.45]]); }, { w: 3.4, h: 4.9, name: 'hot air balloon' }),
+  // the reward: a red convertible (flat, like everything else)
+  convertible: () => P2.drawnPiece((g, i) => {
+    g.fillStyle = i('#c23a2c'); D.poly(g, [[-1.55, 0.25], [1.6, 0.25], [1.62, 0.62], [1.2, 0.78], [0.35, 0.82], [0.05, 0.72], [-0.9, 0.74], [-1.5, 0.8], [-1.6, 0.55]]);
+    g.fillStyle = i('#d9e4e6'); D.poly(g, [[0.32, 0.8], [0.12, 1.12], [0.18, 1.14], [0.42, 0.82]]);
+    g.fillStyle = i('#6b4a2c'); D.rect(g, -0.75, 0.74, 0.5, 0.36, 0.08);
+    g.fillStyle = i('#f3ead6', 'print'); D.rect(g, -1.55, 0.5, 3.15, 0.06); g.fillStyle = i('#f6c04a', 'print'); D.ell(g, 1.52, 0.55, 0.08, 0.06);
+    g.fillStyle = i('#26303a'); D.ell(g, -0.95, 0.27, 0.3, 0.3); D.ell(g, 0.95, 0.27, 0.3, 0.3);
+    g.fillStyle = i('#d9d2c2', 'print'); D.ell(g, -0.95, 0.27, 0.13, 0.13); D.ell(g, 0.95, 0.27, 0.13, 0.13);
+  }, { w: 3.4, h: 1.2, name: 'convertible' }),
   hill: (k, col) => { const w = 16 - k * 2.4, h = 7 - k * 1.5; return [P2.roughen(P2.shape.hill(rnd, { w, h, bumps: 3 }), rnd), (P) => { const c = P2.shade(col, -0.16 + k * 0.12); P.gradient(P2.shade(c, 0.08), P2.shade(c, -0.1), 0); P.felt(0.8); P.marks('tick', { color: P2.shade(c, -0.3), alpha: 0.35, size: 0.04, angle: 0.4 }); P.layer((g) => { for (let n = 0; n < 7; n++) { const x = P.box.x0 + P.box.w * (0.1 + 0.8 * n / 6), y = P.box.y0 + P.box.h * (0.55 + 0.2 * Math.sin(n)); D.rect(g, x, y, P.box.w * 0.045, P.box.h * 0.12); } }, P2.shade(C.brick, -0.1 + k * 0.08), { lip: 0.6, depth: 0.6 }); P.rim(); }]; },
 };
 
@@ -280,7 +359,8 @@ function student() {
 }
 
 // ---- the pieces: a fixed set of keyed variants (keyed(): one print and one geometry per key, stamped everywhere) ---
-const hashI = (...v) => { let h = 2166136261; for (const n of v) h = Math.imul(h ^ (Math.round(n * 16) | 0), 16777619); return h >>> 0; };
+const hashI = (...v) => { let h = 2166136261; for (const n of v) h = Math.imul(h ^ (Math.round(n * 16) | 0), 16777619);
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };   // mixed: every bit varies
 // every variant is drawn from its own seed, so its outline is the same at runtime as when it was baked
 const seeded = (name, i, fn) => { const keep = rnd; rnd = P2.rng(hashI(name.length, ...[...name].map((c) => c.charCodeAt(0)), i)); try { return fn(); } finally { rnd = keep; } };
 const memo = (m, k, fn) => (m.has(k) ? m.get(k) : (m.set(k, fn()), m.get(k)));
@@ -302,17 +382,19 @@ function house(x, z, i, yaw) {
     ch.position.set(w * 0.28, -roofH * 0.2, 0); node.userData.ridge.add(ch);
     const h = H.popup(null, null, { node, height: wallH + roofH, x, z, yaw, solid: Math.min(w, d) * 0.62 });
     H.glowing(h.group); h.chimney = { object: ch, offset: [0, chH * 1.02, 0] };
-    return h;
+    return tag(h, 'house');
   }));
 }
 const TREE_ART = (i) => memo(ART, 'tree' + i, () => seeded('tree', i, () => { const [leaf, acc] = TREE_TONES[i % 4], h = between(7.5, 8.5); return [P2.roughen(treeShape(h * 0.8, h), rnd), paintTree(leaf, acc)]; }));
 const PINE_ART = (i) => memo(ART, 'pine' + i, () => seeded('pine', i, () => { const h = between(8, 9); return [P2.roughen(pineShape(h * 0.55, h), rnd), paintPine]; }));
-const tree = (x, z, i, s = 1) => keyed(`tree${i}`, () => H.popup(...TREE_ART(i), { x, z, cross: true, sway: 0.7, scale: s }));
-const pine = (x, z, i, s = 1) => keyed(`pine${i}`, () => H.popup(...PINE_ART(i), { x, z, cross: true, sway: 0.4, scale: s }));
+const tree = (x, z, i, s = 1) => keyed(`tree${i}`, () => tag(H.popup(...TREE_ART(i), { x, z, cross: true, sway: 0.7, scale: s }), 'tree'));
+const pine = (x, z, i, s = 1) => keyed(`pine${i}`, () => tag(H.popup(...PINE_ART(i), { x, z, cross: true, sway: 0.4, scale: s }), 'pine'));
 // small things: a few variants of each kind
-const KINDS = { bush: 3, leafpile: 2, rock: 3, pumpkin: 2, bench: 1, bin: 1, hydrant: 1, lamp: 1, sign: 1, steps: 1, squirrel: 2, pigeon: 2, cat: 1, sternwheeler: 1, barge: 1 };
+const KINDS = { bush: 3, leafpile: 2, rock: 3, pumpkin: 2, bench: 1, bin: 1, hydrant: 1, lamp: 1, sign: 1, steps: 1, squirrel: 2, pigeon: 2, cat: 1, sternwheeler: 1, barge: 1,
+  haystack: 2, scarecrow: 2, fence: 1, silo: 1, watertower: 1, sheep: 1, cow: 1, deer: 1, fox: 1, rabbit: 2, mushrooms: 2, log: 1, tent: 2, campfire: 1, reeds: 2, duck: 1,
+  crate: 2, stall: 3, gazebo: 1, balloon: 1 };
 const SMALL_ART = (kind, i) => memo(ART, kind + i, () => seeded(kind, i, () => K[kind]()));
-const small = (kind, i, o) => keyed(`${kind}${i}`, () => H.popup(...SMALL_ART(kind, i), o));
+const small = (kind, i, o) => keyed(`${kind}${i}`, () => tag(H.popup(...SMALL_ART(kind, i), o), kind));
 // four hill sails (two per colour), each stamped stretched to its own size
 const HILL_W = 8, HILL_H = 6.5;
 const HILL_ART = (i) => memo(ART, 'hill' + i, () => seeded('hill', i, () => Array.from({ length: 4 }, (_, k) => {
@@ -326,7 +408,7 @@ function hillock(x, z, i, w, h) {
     const inner = new H.THREE.Group(), node = new H.THREE.Group();
     for (const L of HILL_ART(i)) { const m = makeCard(L.pts, { paint: L.paint, paper: H.paper, seed: L.seed, thickness: 0.08, edgeWidth: 0.08, pxPerUnit: 26 }); m.position.z = L.z; inner.add(m); }
     inner.scale.set(w / HILL_W, h / HILL_H, 1); node.add(inner);
-    return H.popup(null, null, { node, height: h, x, z, solid: w * 0.35 });
+    return tag(H.popup(null, null, { node, height: h, x, z, solid: w * 0.35 }), 'hill');
   });
 }
 const deckPaint = (P) => { P.gradient(P2.shade(C.asphalt, 0.08), P2.shade(C.asphalt, -0.08), 0); P.felt(0.6); P.marks('dot', { color: '#d8ccb2', alpha: 0.3, size: 0.03, density: 0.4 }); P.draw((gg) => { gg.fillStyle = '#f2c94a'; const { box } = P; for (let y = box.y0; y < box.y1; y += 0.9) gg.fillRect((box.x0 + box.x1) / 2 - 0.05, y, 0.1, 0.5); }); };
@@ -350,7 +432,7 @@ function bridgeAt(x, z, yaw, span) {
     const node = bridge({ span, width: 3.4, railH: 1.6, paper: H.paper, seed: 91, arch: 0.7, paints: { deck: deckPaint, side }, print: { pxPerUnit: 30 } });
     const br = H.popup(null, null, { node, height: 4, x, z, yaw, self: true });
     br.deck = node;
-    return br;
+    return tag(br, 'bridge');
   });
 }
 const CAR_ART = () => P2.drawnPiece((g, i) => {
@@ -362,13 +444,96 @@ const CAR_ART = () => P2.drawnPiece((g, i) => {
 }, { w: 2.7, h: 1.4, name: 'car' });
 const FOUNTAIN_ART = () => [P2.fromDrawing((g) => { D.rect(g, -0.3, 0, 0.6, 0.9, 0.08); D.rect(g, -0.16, 0.8, 0.32, 1.6); D.ell(g, 0, 2.9, 0.75, 0.9); D.ell(g, -0.7, 2.3, 0.5, 0.6); D.ell(g, 0.7, 2.3, 0.5, 0.6); }, { w: 2.6, h: 4.0, name: 'fountain' }),
   (P) => { P.gradient('#f4f0e4', '#b9d6da', 0); P.felt(0.5); P.layer((g) => { D.rect(g, P.box.x0 - 1, P.box.y0, P.box.w + 2, P.box.h * 0.22); }, '#c9bba0', { lip: 0.8 }); P.marks('wave', { color: '#7fb0ba', alpha: 0.5, size: 0.06 }); P.rim(); }];
-const fountain = (x, z) => keyed('fountain', () => H.popup(...memo(ART, 'fountain', FOUNTAIN_ART), { x, z, cross: true, sway: 0.25 }));
+// apple trees: smaller, olive crowns, red and orange fruit for leaves
+const APPLE_ART = (i) => memo(ART, 'apple' + i, () => seeded('apple', i, () => { const h = between(5.6, 6.4); return [P2.roughen(treeShape(h * 0.85, h), rnd), paintTree(['#8f9446', '#a39a48', '#7f8a44'][i], ['#c23a2c', '#e0602a'])]; }));
+const apple = (x, z, i, s = 1) => keyed(`apple${i}`, () => tag(H.popup(...APPLE_ART(i), { x, z, cross: true, sway: 0.6, scale: s }), 'apple'));
+// the other buildings: box folds like the rowhouses, each with its own front
+const barnFront = (wall) => (P) => {
+  const { box } = P, cx = (box.x0 + box.x1) / 2, dw = box.w * 0.42, dh = box.h * 0.6;
+  P.gradient(P2.shade(wall, 0.08), P2.shade(wall, -0.12), 0.3); P.felt(0.7); P.marks('stripe', { color: P2.shade(wall, -0.3), alpha: 0.35, size: 0.05 });
+  P.layer((gg) => D.rect(gg, cx - dw / 2 - 0.12, box.y0, dw + 0.24, dh + 0.12), C.trim, { lip: 0.8 });
+  P.layer((gg) => D.rect(gg, cx - dw / 2, box.y0, dw, dh), P2.shade(wall, -0.18), { lip: 0.5 });
+  P.draw((gg) => { gg.strokeStyle = C.trim; gg.lineWidth = 0.1; gg.beginPath(); gg.moveTo(cx - dw / 2, box.y0); gg.lineTo(cx + dw / 2, box.y0 + dh); gg.moveTo(cx + dw / 2, box.y0); gg.lineTo(cx - dw / 2, box.y0 + dh); gg.moveTo(cx, box.y0); gg.lineTo(cx, box.y0 + dh); gg.stroke(); });
+  P.layer((gg) => D.rect(gg, cx - 0.4, box.y0 + box.h * 0.72, 0.8, 0.6, 0.04), C.trim, { lip: 0.7 });
+  P.layer((gg) => D.rect(gg, cx - 0.3, box.y0 + box.h * 0.72 + 0.08, 0.6, 0.44), '#3c3a46', { lip: 0.3 });
+  P.innerShade(P2.shade(wall, -0.6), { alpha: 0.3, blurPx: 10 });
+};
+const churchFront = (P) => {
+  const { box } = P, wall = '#ece3cf', cx = (box.x0 + box.x1) / 2;
+  P.gradient(P2.shade(wall, 0.06), P2.shade(wall, -0.1), 0.3); P.felt(0.6); P.marks('stripe', { color: P2.shade(wall, -0.2), alpha: 0.35, size: 0.05 });
+  P.layer((gg) => { D.rect(gg, cx - 0.42, box.y0, 0.84, 1.5); D.ell(gg, cx, box.y0 + 1.5, 0.42, 0.42); }, '#6b4a2c', { lip: 0.6 });
+  for (const dx of [-1.1, 1.1]) { const x = cx + dx, y = box.y0 + 1.6; P.layer((gg) => { D.rect(gg, x - 0.28, y, 0.56, 1.5); D.ell(gg, x, y + 1.5, 0.28, 0.28); }, '#3c3a46', { lip: 0.3 }); P.glow((gc) => gc.fillRect(x - 0.22, y + 0.06, 0.44, 1.5)); }
+  P.layer((gg) => D.ell(gg, cx, box.y0 + box.h * 0.8, 0.36, 0.36), '#3c3a46', { lip: 0.3 }); P.glow((gc) => { gc.beginPath(); gc.ellipse(cx, box.y0 + box.h * 0.8, 0.3, 0.3, 0, 0, 7); gc.fill(); });
+  P.innerShade(P2.shade(wall, -0.5), { alpha: 0.3, blurPx: 10 });
+};
+const cabinFront = (P) => {
+  const { box } = P, wall = '#8a5a36', cx = (box.x0 + box.x1) / 2;
+  P.gradient(P2.shade(wall, 0.08), P2.shade(wall, -0.1), 0.3); P.felt(0.7);
+  P.draw((gg) => { gg.fillStyle = P2.shade(wall, -0.3); for (let y = box.y0 + 0.3; y < box.y1; y += 0.32) gg.fillRect(box.x0 - 1, y, box.w + 2, 0.05); });
+  P.layer((gg) => D.rect(gg, cx + 0.3, box.y0, 0.7, 1.5, 0.05), '#5a3a22', { lip: 0.6 });
+  P.layer((gg) => D.rect(gg, cx - 1.1, box.y0 + 0.8, 0.8, 0.7, 0.04), C.trim, { lip: 0.7 });
+  P.layer((gg) => D.rect(gg, cx - 1.02, box.y0 + 0.88, 0.64, 0.54), '#3c3a46', { lip: 0.3 }); P.glow((gc) => gc.fillRect(cx - 0.98, box.y0 + 0.92, 0.56, 0.46));
+  P.innerShade(P2.shade(wall, -0.6), { alpha: 0.3, blurPx: 10 });
+};
+const BUILDINGS = {
+  barn: { w: 5, d: 4, wallH: 3.4, roofH: 2.0, front: barnFront('#a8392c'), gable: paintGable('#a8392c', false), roof: '#4f4448' },
+  church: { w: 3.6, d: 3.6, wallH: 4.8, roofH: 1.8, front: churchFront, gable: paintGable('#ece3cf', false), roof: C.slate, steeple: true },
+  cabin: { w: 3.2, d: 3.0, wallH: 2.6, roofH: 1.5, front: cabinFront, gable: paintGable('#8a5a36', false), roof: '#5e4a3a', chimney: true },
+};
+function building(x, z, name, yaw = 0) {
+  const b = BUILDINGS[name];
+  return keyed(name, () => {
+    const node = boxFold({ w: b.w, d: b.d, wallH: b.wallH, roofH: b.roofH, overhang: 0.25, paper: H.paper, seed: 300 + name.length * 7, print: { pxPerUnit: 28, effects: 1 }, paints: { front: b.front, gable: b.gable, roof: paintRoof(b.roof) } });
+    let chimney = null;
+    if (b.steeple) { const [sp, paint] = SMALL_ART('steeple', 0); const st = makeCard(sp, { paint, paper: H.paper, seed: 77, pxPerUnit: 30 }); st.position.set(0, -b.roofH * 0.3, 0); node.userData.ridge.add(st); }
+    if (b.chimney) {
+      const ch = makeCard(P2.shape.rect(0.5, 1.2), { paper: H.paper, seed: 78, folds: ['bottom'], pxPerUnit: 24, paint: (P) => { P.gradient('#9a8a7a', '#6e6258', 0.5); P.marks('dot', { color: '#3e342c', alpha: 0.4, size: 0.12, density: 0.6 }); } });
+      ch.position.set(b.w * 0.25, -b.roofH * 0.25, 0); node.userData.ridge.add(ch); chimney = { object: ch, offset: [0, 1.25, 0] };
+    }
+    const h = H.popup(null, null, { node, height: b.wallH + b.roofH, x, z, yaw, solid: Math.min(b.w, b.d) * 0.62 });
+    H.glowing(h.group); if (chimney) h.chimney = chimney;
+    return tag(h, name);
+  });
+}
+// things that turn: a windmill's sails, a ferris wheel (a card on a pivot at its hub, turned every frame)
+function spinner(x, z, name, base, wheel, hubY, half, speed, height) {
+  return keyed(name, () => {
+    const node = new H.THREE.Group(), [bp, bpaint] = SMALL_ART(base, 0), [wp, wpaint] = SMALL_ART(wheel, 0);
+    node.add(makeCard(bp, { paint: bpaint, paper: H.paper, seed: 61, pxPerUnit: 30 }));
+    const pivot = new H.THREE.Group(), w = makeCard(wp, { paint: wpaint, paper: H.paper, seed: 62, pxPerUnit: 30, back: 'mirror', folds: [] });
+    pivot.position.set(0, hubY, 0.14); w.position.y = -half; pivot.add(w); node.add(pivot);
+    const h = H.popup(null, null, { node, height, x, z, solid: 1.4 });
+    h.spin = { obj: pivot, speed };
+    return tag(h, name);
+  });
+}
+const windmill = (x, z) => spinner(x, z, 'windmill', 'windmill', 'sails', 4.35, 2.5, 0.6, 5);
+const ferris = (x, z) => spinner(x, z, 'ferris', 'ferrisStand', 'ferrisWheel', 4.3, 3.4, 0.22, 7.7);
+const campfire = (x, z) => { const h = small('campfire', 0, { x, z, scale: 1.3 }); h.chimney = { object: h.pivot.children[0], offset: [0, 0.6, 0] }; return h; };
+function herd(x, z, kind, n) {   // a few of one animal, grazing together
+  return clusterLayout(x, z, { n, size: 6, seed: hashI(x, z, 2) & 1023 }).filter((c) => clear(c.x, c.z, 0.3)).map((c) => {
+    const h = small(kind, hashI(c.x, c.z) % KINDS[kind], { x: c.x, z: c.z, yaw: c.yaw, scale: 1.5 }); h.behaviour = BEHAVIOUR[kind]; return h; });
+}
+const fountain = (x, z) => keyed('fountain', () => tag(H.popup(...memo(ART, 'fountain', FOUNTAIN_ART), { x, z, cross: true, sway: 0.25 }), 'fountain'));
+
+// ---- the finds: every kind of thing (and place) there is to see, shown once each as you come across it -------------
+// first the places (all of them: the convertible), then the little things in them
+const PLACES = { river: 'the river', town: 'a little town', woods: 'the woods', farm: 'the farms', orchard: 'an orchard', meadow: 'a meadow', pond: 'a pond' };
+const FINDS = {
+  house: 'rowhouses', church: 'a church', barn: 'a red barn', silo: 'a silo', cabin: 'a log cabin', bridge: 'a truss bridge', windmill: 'a windmill',
+  ferris: 'a ferris wheel', gazebo: 'a gazebo', fountain: 'a fountain', stall: 'the market', watertower: 'a water tower', scarecrow: 'a scarecrow',
+  haystack: 'haystacks', tent: 'a campsite', tree: 'autumn trees', pine: 'pine trees', apple: 'apple trees', hill: 'the hills', mushrooms: 'mushrooms',
+  pumpkin: 'pumpkins', boat: 'a riverboat',
+  sheep: 'sheep', cow: 'cows', deer: 'a deer', fox: 'a fox', rabbit: 'a rabbit', duck: 'ducks', squirrel: 'a squirrel', pigeon: 'pigeons', cat: 'a cat',
+};
+const FIND_OF = { sternwheeler: 'boat', barge: 'boat' };
+const tag = (h, kind) => { const k = FIND_OF[kind] || kind; if (FINDS[k]) h.kind = k; return h; };
 
 // ---- the plan of a chunk: what stands where, from the fields and the chunk's seed (cheap: nothing is built) ---------
 const CH = 24;
-const BEHAVIOUR = { squirrel: 'shy', pigeon: 'peck', cat: 'pet' };
+const BEHAVIOUR = { squirrel: 'shy', pigeon: 'peck', cat: 'pet', sheep: 'graze', cow: 'graze', deer: 'shy', fox: 'shy', rabbit: 'shy', duck: 'float' };
 const ORDER = ['bush', 'leafpile', 'rock', 'bench', 'bin', 'pumpkin', 'hydrant', 'squirrel', 'pigeon', 'cat'];
-const clear = (x, z, m = 0) => Math.abs(riverD(x, z)) > 4.2 + m && Math.abs(pathD(x, z)) > 1.9 + m;
+const clear = (x, z, m = 0) => Math.abs(riverD(x, z)) > 4.2 + m && Math.abs(pathD(x, z)) > 1.9 + m && pond(x, z) < POND - 0.3 - m * 0.08;
 // a point on path k (or river k) at `along` units along it: from the unwarped line, then onto the warped one
 const TP = [-NP[1], NP[0]], TR = [-NR[1], NR[0]];
 const onLine = (q, n, t, period, k, along) => {
@@ -422,20 +587,61 @@ function plan(cx, cz) {
     if (reg < TOWN + ((hashI(s, rz, 2) % 100) / 100) * 0.08) continue;
     if (Math.abs(riverD(x, z - 1.6)) < 6 || Math.abs(pathD(x, z - 1.6)) < 4.2 || Math.abs(pathD(x, z + 1.7)) < 2.6) continue;
     const i = hashI(s, rz, 4) % 8, yaw = -0.04 + ((hashI(s, rz, 6) % 100) / 100) * 0.08;
-    put(x, z, () => house(x, z, i, yaw), 2.6);
+    if (hashI(s, rz, 9) % 29 === 0) put(x, z, () => building(x, z, 'church', yaw), 2.6);
+    else put(x, z, () => house(x, z, i, yaw), 2.6);
+    if (hashI(s, rz, 10) % 11 === 0 && clear(x, rz + 2.5, -1)) { const k = hashI(s, rz, 11) % 3; put(x, rz + 2.5, () => small('stall', k, { x, z: rz + 2.5, scale: 1.1 }), 1.5); }
     if (s % 5 === 0 && clear(x + 1.8, rz + 2.8, -1)) put(x + 1.8, rz + 2.8, () => { const l = small('lamp', 0, { x: x + 1.8, z: rz + 2.8, scale: 1.2 }); H.glowing(l.group); return l; }, 1);
   }
-  // the rest: woods (trees and pines, the odd group), meadows (a tree here and there, groups, benches, a fountain, hill
-  // sails), on a jittered 3.2 grid
+  // farms: a fence along the far edge of every other field
+  for (let pz = Math.floor(z0 / PATCH[1]) * PATCH[1]; pz < z0 + CH; pz += PATCH[1]) for (let px = Math.floor(x0 / PATCH[0]) * PATCH[0]; px < x0 + CH; px += PATCH[0]) {
+    if (hashI(px, pz, 8) % 2 || zone(px + PATCH[0] / 2, pz + PATCH[1] / 2) !== 'farm') continue;
+    for (let k = 0; k < 6; k++) { const x = px + 1.85 + k * 3.7, z = pz + 0.4; if (inChunk(x, z) && zone(x, z) === 'farm' && clear(x, z, 0.2)) put(x, z, () => small('fence', 0, { x, z, yaw: 0, scale: 1 }), 2); }
+  }
+  // orchards: apple trees in rows five apart, a gap here and there
+  for (let gz = Math.ceil(z0 / 5) * 5 + 2.5; gz < z0 + CH; gz += 5) for (let gx = Math.ceil(x0 / 5) * 5 + 2.5; gx < x0 + CH; gx += 5) {
+    const h = hashI(gx, gz, 12), x = gx + ((h % 100) / 100 - 0.5) * 0.6, z = gz + (((h >> 8) % 100) / 100 - 0.5) * 0.6;
+    if (!inChunk(x, z) || h % 10 === 0 || zone(x, z) !== 'orchard' || !clear(x, z, 1.2)) continue;
+    const i = h % 3, sc = 0.9 + ((h >> 4) % 20) / 100; put(x, z, () => apple(x, z, i, sc), 2);
+  }
+  // the rest, on a jittered 3.2 grid: woods (trees and pines, mushrooms, logs, deer, foxes, a campsite, a cabin),
+  // meadows (a tree here and there, groups, rabbits, a fountain, hill sails, a windmill, a gazebo, now and then a
+  // ferris wheel), farms (haystacks, scarecrows, sheep, cows, pumpkins, a barn and silo, a water tower), orchards
+  // (crates of apples), and the ponds' reeds and ducks
   for (let gz = Math.floor(z0 / 3.2) * 3.2; gz < z0 + CH; gz += 3.2) for (let gx = Math.floor(x0 / 3.2) * 3.2; gx < x0 + CH; gx += 3.2) {
     const r = P2.rng(hashI(gx, gz, 19)), x = gx + 1.6 + (r() - 0.5) * 2.4, z = gz + 1.6 + (r() - 0.5) * 2.4, reg = region(x, z), roll = r();
     if (!inChunk(x, z) || reg > TOWN - 0.08) continue;
-    if (reg < WOODS) {
-      if (roll < 0.58 && clear(x, z, 1.4)) { const p = r() < 0.35, i = Math.floor(r() * (p ? 3 : 6)), s = 0.88 + r() * 0.22; put(x, z, () => (p ? pine : tree)(x, z, i, s), 2); }
-      else if (roll < 0.75 && clear(x, z, 0.9)) { const kinds = pickKinds(r, ['bush', 'bush', 'rock', 'leafpile', 'squirrel', 'pumpkin'], 3); put(x, z, () => group(x, z, kinds, 1.05), 2.5); }
+    const pv = pond(x, z);
+    if (pv > POND - 0.3) {   // at a pond: reeds round its edge, ducks on it
+      if (pv < POND - 0.04 && roll < 0.4 && Math.abs(riverD(x, z)) > 5) { const i = Math.floor(r() * 2); put(x, z, () => small('reeds', i, { x, z, scale: 1.2, sway: 0.5 }), 1); }
+      else if (pv > POND + 0.2 && roll < 0.12) put(x, z, () => { const d = small('duck', 0, { x, z, scale: 1.4 }); d.float = 0.25; return d; }, 1);
+      continue;
+    }
+    const zn = zone(x, z), tree1 = (p) => { const i = Math.floor(r() * (p ? 3 : 6)), s = 0.88 + r() * 0.22; put(x, z, () => (p ? pine : tree)(x, z, i, s), 2); };
+    if (zn === 'woods') {
+      if (roll < 0.004 && clear(x, z, 4)) { put(x, z, () => small('tent', Math.floor(r() * 2), { x, z, yaw: 0.2, scale: 1.3 }), 3); put(x + 2.4, z + 1.4, () => campfire(x + 2.4, z + 1.4), 1); }
+      else if (roll < 0.007 && clear(x, z, 3)) put(x, z, () => building(x, z, 'cabin', 0.1), 3);
+      else if (roll < 0.58 && clear(x, z, 1.4)) tree1(r() < 0.35);
+      else if (roll < 0.68 && clear(x, z, 0.9)) { const kinds = pickKinds(r, ['bush', 'bush', 'rock', 'leafpile', 'squirrel', 'pumpkin', 'mushrooms', 'log'], 3); put(x, z, () => group(x, z, kinds, 1.05), 2.5); }
+      else if (roll < 0.74 && clear(x, z, 0.6)) { const k = r() < 0.5 ? 'mushrooms' : 'log', i = Math.floor(r() * KINDS[k]); put(x, z, () => small(k, i, { x, z, yaw: r() - 0.5, scale: 1.3 }), 1); }
+      else if (roll < 0.765 && clear(x, z, 1)) { const k = ['deer', 'fox', 'rabbit'][Math.floor(r() * 3)]; put(x, z, () => herd(x, z, k, k === 'deer' ? 2 : 1), 2); }
+    } else if (zn === 'farm') {
+      if (roll < 0.012 && clear(x, z, 6)) { put(x, z, () => building(x, z, 'barn', 0.05), 4); put(x + 4, z - 1, () => small('silo', 0, { x: x + 4, z: z - 1, scale: 1.2, cross: true }), 1.5); }
+      else if (roll < 0.016 && clear(x, z, 2)) put(x, z, () => small('watertower', 0, { x, z, scale: 1.3 }), 2);
+      else if (roll < 0.07 && clear(x, z, 1.2)) { const i = Math.floor(r() * 2); put(x, z, () => small('haystack', i, { x, z, yaw: r() - 0.5, scale: 1.4 }), 1.5); }
+      else if (roll < 0.09 && clear(x, z, 1)) { const i = Math.floor(r() * 2); put(x, z, () => small('scarecrow', i, { x, z, scale: 1.3 }), 1); }
+      else if (roll < 0.14 && clear(x, z, 1.5)) { const k = r() < 0.55 ? 'sheep' : 'cow'; put(x, z, () => herd(x, z, k, 2 + Math.floor(r() * 3)), 3); }
+      else if (roll < 0.18 && clear(x, z, 0.9)) put(x, z, () => group(x, z, ['pumpkin', 'pumpkin', 'haystack'], 1.1), 2.5);
+      else if (roll < 0.2 && clear(x, z, 1.4)) tree1(false);
+    } else if (zn === 'orchard') {
+      if (roll < 0.06 && clear(x, z, 0.8)) { const i = Math.floor(r() * 2); put(x, z, () => small('crate', i, { x, z, yaw: r() - 0.5, scale: 1.3 }), 1); }
+      else if (roll < 0.08 && clear(x, z, 0.8)) put(x, z, () => herd(x, z, 'rabbit', 1), 1);
     } else {
-      if (roll < 0.11 && clear(x, z, 1.4)) { const i = Math.floor(r() * 6), s = 0.88 + r() * 0.22; put(x, z, () => tree(x, z, i, s), 2); }
-      else if (roll < 0.3 && clear(x, z, 0.9)) { const kinds = pickKinds(r, ['bush', 'bush', 'leafpile', 'rock', 'pumpkin', 'pumpkin', 'bench', 'bin', 'pigeon', 'pigeon', 'cat', 'squirrel', 'hydrant'], 3 + Math.floor(r() * 3)); put(x, z, () => group(x, z, kinds, 1.1), 2.5); }
+      if (roll < 0.005 && clear(x, z, 5)) put(x, z, () => ferris(x, z), 4);
+      else if (roll < 0.011 && clear(x, z, 3)) put(x, z, () => windmill(x, z), 3);
+      else if (roll < 0.015 && clear(x, z, 3)) put(x, z, () => small('gazebo', 0, { x, z, scale: 1.3 }), 3);
+      else if (roll < 0.11 && clear(x, z, 1.4)) tree1(false);
+      else if (roll < 0.28 && clear(x, z, 0.9)) { const kinds = pickKinds(r, ['bush', 'bush', 'leafpile', 'rock', 'pumpkin', 'pumpkin', 'bench', 'bin', 'pigeon', 'pigeon', 'cat', 'squirrel', 'hydrant'], 3 + Math.floor(r() * 3)); put(x, z, () => group(x, z, kinds, 1.1), 2.5); }
+      else if (roll < 0.3 && clear(x, z, 0.8)) put(x, z, () => herd(x, z, 'rabbit', 1 + Math.floor(r() * 2)), 1.5);
       else if (roll < 0.312 && clear(x, z, 4)) { const i = Math.floor(r() * 4), w = 7 + r() * 3; put(x, z, () => hillock(x, z, i, w, w * 0.8), 4); }
       else if (roll < 0.316 && clear(x, z, 3.5)) put(x, z, () => fountain(x, z), 3);
     }
@@ -448,7 +654,7 @@ function group(x, z, kinds, size = 1) {
   const made = [];
   clusterLayout(x, z, { n: kinds.length, size: size * 5, seed: hashI(x, z) & 1023 }).forEach((c, i) => {
     if (!clear(c.x, c.z, 0.2)) return;
-    const kind = kinds[i], big = { bench: 1.25, bin: 1.25, hydrant: 1.3, pumpkin: 1.6 }[kind] || 1;
+    const kind = kinds[i], big = { bench: 1.25, bin: 1.25, hydrant: 1.3, pumpkin: 1.6, haystack: 1.3, crate: 1.3, mushrooms: 1.4, log: 1.2 }[kind] || 1;
     const h = small(kind, hashI(c.x, c.z) % KINDS[kind], { x: c.x, z: c.z, yaw: c.yaw, scale: c.scale * size * big * (BEHAVIOUR[kind] ? 1.5 : 1), sway: kind === 'bush' ? 0.5 : 0 });
     if (BEHAVIOUR[kind]) h.behaviour = BEHAVIOUR[kind];
     made.push(h);
@@ -483,7 +689,7 @@ if (BAKING) BAKE.record = (key, p) => BAKED_PRINTS.set(key, p);   // ?bake: ever
 const ground = (() => {
   const { THREE } = H, lin = (hex) => new THREE.Color(hex);
   const u = { gGround: C.ground, gWash: C.wash, gWarm: C.washWarm, gPark: C.park, gWoods: '#a59a68', gTown: '#d8caa4', gStreet: '#e4d2ac', gBank: '#efe3c4', gRiver: C.river,
-    gDeep: C.riverDeep, gFoam: C.foam, gPath: C.path, gPathHi: '#faf0d6', gFringe: '#f7efdc', gLeafA: C.leafA, gLeafB: C.leafB, gLeafC: C.leafC, gTick: '#7c7a48' };
+    gDeep: C.riverDeep, gFoam: C.foam, gPath: C.path, gPathHi: '#faf0d6', gFringe: '#f7efdc', gWheat: '#d6b866', gCrop: '#a7a468', gSoil: '#a27c55', gHedge: '#7c7744', gPond: '#6f9ea4', gLily: '#7f8a46', gLeafA: C.leafA, gLeafB: C.leafB, gLeafC: C.leafC, gTick: '#7c7a48' };
   const uniforms = Object.fromEntries(Object.entries(u).map(([k, v]) => [k, { value: lin(v) }]));
   const m = paperMaterial({ map: H.paper.map }), paper = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
@@ -502,7 +708,7 @@ const ground = (() => {
 // A piece is built when it comes near (nearest first, a few ms a frame), folds up when the hero or the car comes within
 // reach and back down when they have gone, is hidden while out of view (nothing to draw or shadow), and is dropped
 // with its chunk when the walk has left it behind. Everything it was stamped from stays cached.
-const live = new Map();   // top-level hinge -> { kids, dx, dz, r, up, chunk }
+const live = new Map(), spins = new Set();   // top-level hinge -> { kids, dx, dz, r, up, chunk }
 const byGroup = new Map(), chunks = new Map();
 let life = null;
 function adopt(h, chunk) {
@@ -512,7 +718,8 @@ function adopt(h, chunk) {
   if (owner) { const t = live.get(owner); if (t) { t.kids.push(h); if (t.up) H.fold(h, true, 0.3); } return; }
   const box = new H.THREE.Box3().setFromObject(h.group), c = box.getCenter(new H.THREE.Vector3());
   live.set(h, { kids: [], dx: c.x - h.group.position.x, dz: c.z - h.group.position.z, r: Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2, up: false, chunk });
-  if (h.float && life) chunk.critters.push(life.critter(h.group, { behaviour: 'float', roam: 0.4 }));
+  if (h.float && life) chunk.critters.push(life.critter(h.group, { behaviour: 'float', roam: h.float === true ? 0.4 : h.float }));
+  if (h.spin) spins.add(h);
   if (h.behaviour && life) chunk.critters.push(life.critter(h.group, { behaviour: h.behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 }));
   if (h.deck) { H.walk.add(h.deck); chunk.surfaces.push(h.deck); }
 }
@@ -526,7 +733,7 @@ function buildPiece(chunk, e) {
 function dropChunk(chunk) {
   const dead = new Set(chunk.hinges), solids = new Set(chunk.solids), decks = new Set(chunk.surfaces);
   for (const h of chunk.hinges) {
-    h.group.removeFromParent(); live.delete(h); byGroup.delete(h.group);
+    h.group.removeFromParent(); live.delete(h); byGroup.delete(h.group); spins.delete(h);
     h.group.traverse((o) => { if (o.isMesh && !o.userData.cached) [].concat(o.material).forEach((m) => m.dispose()); });   // per-piece clones only
   }
   for (const k of chunk.critters) life?.remove(k);
@@ -549,8 +756,15 @@ function stream(cx0, cz0, all = false) {   // plan the chunks round (cx0, cz0); 
 const doll = keyed('hero', () => student());
 const hero = keyed('hero-hinge', () => H.popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 }));
 H.setHero(hero, { stride: doll.userData.stride });
-CAR.h = keyed('car', () => H.popup(...memo(ART, 'car', CAR_ART), { x: HERO_AT[0], z: HERO_AT[1] - 20, scale: 1.25 }));
-H.walk.block((x, z) => Math.abs(riverD(x, z)) < 3.2);   // the water (a bridge deck is a surface over it)
+CAR.h = keyed('car', () => tag(H.popup(...memo(ART, 'car', CAR_ART), { x: HERO_AT[0], z: HERO_AT[1] - 20, scale: 1.25 }), 'car'));
+H.walk.block((x, z) => Math.abs(riverD(x, z)) < 3.2 || pond(x, z) > POND + 0.02);   // the water (a bridge deck is a surface over it)
+// your car: a little blue one to start with (like the one on the path), the red convertible (faster) once you have
+// found all the places
+const RIDE = { blue: keyed('car', () => H.popup(...memo(ART, 'car', CAR_ART), { x: HERO_AT[0], z: HERO_AT[1] + 400, scale: 1.25 })),
+  red: keyed('convertible', () => H.popup(...SMALL_ART('convertible', 0), { x: HERO_AT[0], z: HERO_AT[1] + 400, scale: 1.3 })),
+  h: null, on: false, pos: new H.THREE.Vector3(), heading: 0, speed: 0, yaw: 0 };
+RIDE.blue.group.visible = RIDE.red.group.visible = false;
+const BALLOON = { h: small('balloon', 0, { x: HERO_AT[0] - 30, z: HERO_AT[1] - 25, scale: 1.6 }), x: HERO_AT[0] - 30, z: HERO_AT[1] - 25 };
 if (BAKING) await bakeAll();
 stream(HERO_AT[0], HERO_AT[1]);
 for (const c of chunks.values()) for (const e of c.todo) if (!e.built && Math.hypot(e.x - HERO_AT[0], e.z - HERO_AT[1]) < 30) buildPiece(c, e);
@@ -561,18 +775,122 @@ const chimneys = Array.from({ length: SMOKE }, () => ({ object: HIDE, offset: [0
 life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 41, wind: [0.9, 0.4] });
 life.fallers({ count: 55, cut: 'leaf', colors: [C.leafA, C.leafB, C.leafC, C.leafD], size: [0.2, 0.3], land: 9 });
 life.flock({ size: 6, height: 3.6, colors: ['#9a9ea8', '#b8bcc4'] });
-life.puffs({ at: chimneys, perEmitter: 3, life: 4.5, rise: 0.45, size: [0.12, 0.3], colors: ['#efe6d4', '#e6dcc8'] });
+life.puffs({ at: chimneys, perEmitter: 3, life: 4.5, rise: 0.4, size: [0.08, 0.22], colors: ['#d9d0bf', '#cfc5b2'] });
 life.cloudShadows({ count: 3 });
 life.reset(H.target);
 H.onStep((t, dt) => life.update(dt, H.target));
-for (const c of chunks.values()) for (const h of c.hinges) { const t = live.get(h); if (!t) continue; if (h.float) c.critters.push(life.critter(h.group, { behaviour: 'float', roam: 0.4 })); if (h.behaviour) c.critters.push(life.critter(h.group, { behaviour: h.behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 })); }
+for (const c of chunks.values()) for (const h of c.hinges) { const t = live.get(h); if (!t) continue; if (h.float) c.critters.push(life.critter(h.group, { behaviour: 'float', roam: h.float === true ? 0.4 : h.float })); if (h.behaviour) c.critters.push(life.critter(h.group, { behaviour: h.behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 })); }
 
 H.start();
+// the audio graph (a context and a reverb) takes a moment to build: do it now, while nobody is walking, so the first
+// key only has to resume it
+setTimeout(() => { try { H.sound?.unlock(); } catch { /* no audio here */ } }, 400);
+
+// ---- finding things: a stamp in a little paper passport for each place, the first time something there pops up
+// beside you. All seven places: the convertible; then the little things, one by one ---------------------------------
+const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify(v)); } catch { return []; } };
+const GOT = { places: new Set(store('papercraft.places').filter((k) => PLACES[k])), things: new Set(store('papercraft.things').filter((k) => FINDS[k])) };
+const NPLACES = Object.keys(PLACES).length, NTHINGS = Object.keys(FINDS).length;
+let unlocked = Q.has('car') || GOT.places.size >= NPLACES;
+RIDE.h = unlocked ? RIDE.red : RIDE.blue;
+const NALL = NPLACES + NTHINGS;
+const ui = (() => {
+  const wrap = document.createElement('div'), el = document.createElement('div'); wrap.className = 'passport-wrap'; el.className = 'passport'; wrap.appendChild(el);
+  // a torn edge, different every visit
+  const r = P2.rng(Date.now() & 0xffff), edge = [];
+  for (let k = 0; k <= 24; k++) edge.push(`${(k / 24 * 100).toFixed(1)}% ${(r() * 5).toFixed(1)}%`);
+  for (let k = 0; k <= 10; k++) edge.push(`${(100 - r() * 3).toFixed(1)}% ${(k / 10 * 100).toFixed(1)}%`);
+  for (let k = 24; k >= 0; k--) edge.push(`${(k / 24 * 100).toFixed(1)}% ${(100 - r() * 5).toFixed(1)}%`);
+  for (let k = 10; k >= 0; k--) edge.push(`${(r() * 3).toFixed(1)}% ${(k / 10 * 100).toFixed(1)}%`);
+  el.style.clipPath = `polygon(${edge.join(',')})`;
+  el.innerHTML = `<div class="stamps">${Object.entries(PLACES).map(([k, v]) => `<span class="stamp" data-k="${k}" style="--r:${((r() - 0.5) * 30).toFixed(0)}deg"><em>${k}</em></span>`).join('')}</div><p class="line"></p>
+    <span class="complete"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M5 17 C9 20 12 24 15 28 C21 17 28 9 36 3"/></svg>complete</span>`;
+  document.body.appendChild(wrap);
+  const line = el.querySelector('.line'), drive = document.getElementById('drive-hint');
+  let timer = 0;
+  const paint = () => {
+    for (const s of el.querySelectorAll('.stamp')) s.classList.toggle('on', GOT.places.has(s.dataset.k));
+    el.classList.toggle('more', unlocked); el.classList.toggle('done', unlocked);
+    if (!el.classList.contains('news')) line.textContent = unlocked ? `${GOT.places.size + GOT.things.size} of ${NALL} found` : `${GOT.places.size} of ${NPLACES} places`;
+    if (drive) { drive.classList.toggle('on', !RIDE.on); drive.querySelector('.label').textContent = unlocked ? 'hop in the convertible' : 'hop in the car'; }
+  };
+  const news = (text, ms = 3200) => {
+    el.classList.remove('news'); wrap.classList.remove('news'); void el.offsetWidth; el.classList.add('news'); wrap.classList.add('news'); line.textContent = text;
+    clearTimeout(timer); timer = setTimeout(() => { el.classList.remove('news'); wrap.classList.remove('news'); paint(); }, ms);
+  };
+  paint();
+  return { paint, news, complete() { setTimeout(() => el.classList.add('done', 'fresh-done'), 600); }, stamp(k) { const s = el.querySelector(`.stamp[data-k="${k}"]`); s?.classList.remove('fresh'); void s?.offsetWidth; s?.classList.add('on', 'fresh'); } };
+})();
+// something popped up beside the hero: its place, and (once the places are done) the thing itself
+function popped(h, x, z) {
+  const place = h.deck || h.kind === 'boat' || Math.abs(riverD(x, z)) < 7 ? 'river' : pond(x, z) > POND - 0.5 ? 'pond' : zone(x, z);
+  if (!GOT.places.has(place)) {
+    GOT.places.add(place); store('papercraft.places', [...GOT.places]); ui.stamp(place);
+    if (GOT.places.size >= NPLACES && !unlocked) { unlocked = true; upgrade(); ui.complete(); ui.news('all seven! a red convertible, and faster', 5200); }
+    else ui.news(PLACES[place]);
+  } else if (unlocked && h.kind && !GOT.things.has(h.kind)) {
+    GOT.things.add(h.kind); store('papercraft.things', [...GOT.things]); ui.news(`${FINDS[h.kind]} · ${GOT.places.size + GOT.things.size} of ${NALL}`, 2600);
+  }
+  ui.paint();
+}
+// the blue car becomes the convertible (in place, if you are driving)
+function upgrade() {
+  const old = RIDE.h; RIDE.h = RIDE.red;
+  if (!RIDE.on) return;
+  old.group.visible = false; H.fold(old, false, 0);
+  RIDE.red.group.visible = true; RIDE.red.group.position.copy(old.group.position); RIDE.red.group.rotation.y = old.group.rotation.y; H.fold(RIDE.red, true, 0);
+}
+// the car: C to hop in where you stand and again to hop out; arrows / WASD drive it (up: go, down: brake and
+// back up, left / right: steer, more at speed); the walk field's blockers (water, houses) stop it, bridges carry it
+const held = new Set();
+addEventListener('keydown', (e) => {
+  held.add(e.key.toLowerCase());
+  if (e.key.toLowerCase() !== 'c') return;
+  const hp = window.__papercraft.heroPos;
+  if (!RIDE.on) {
+    RIDE.on = true; RIDE.speed = 0; RIDE.pos.copy(hp); RIDE.heading = 0;
+    H.flags.WALK = false; H.hero.group.visible = false; RIDE.h.group.visible = true; H.fold(RIDE.h, true, 0);
+  } else {
+    RIDE.on = false; RIDE.speed = 0;
+    hp.set(RIDE.pos.x + Math.cos(RIDE.heading) * 2, hp.y, RIDE.pos.z - Math.sin(RIDE.heading) * 2);
+    if (H.walk.why?.(hp.x, hp.z)) hp.set(RIDE.pos.x, hp.y, RIDE.pos.z);
+    H.flags.WALK = true; H.hero.group.visible = true; H.fold(RIDE.h, false, 0); setTimeout(() => { if (!RIDE.on) RIDE.h.group.visible = false; }, 700);
+  }
+  ui.paint();
+});
+addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+addEventListener('blur', () => held.clear());
+function driveStep(dt) {
+  if (!RIDE.on) return;
+  const k = (a, b) => held.has(a) || held.has(b);
+  const go = k('arrowup', 'w') ? 1 : 0, back = k('arrowdown', 's') ? 1 : 0, steer = (k('arrowleft', 'a') ? 1 : 0) - (k('arrowright', 'd') ? 1 : 0);
+  RIDE.speed += (go * (RIDE.h === RIDE.red ? 16 : 11) - back * (RIDE.speed > 0.5 ? 26 : 9)) * dt;
+  RIDE.speed *= Math.exp(-dt * (go || back ? 0.5 : 1.6));
+  const fast = RIDE.h === RIDE.red;
+  RIDE.speed = Math.max(-5, Math.min(fast ? 14 : 8.5, RIDE.speed));
+  RIDE.heading += steer * dt * 2.4 * Math.max(-1, Math.min(1, RIDE.speed / 5));
+  const fx = -Math.sin(RIDE.heading), fz = -Math.cos(RIDE.heading), x0 = RIDE.pos.x, z0 = RIDE.pos.z;
+  H.walk.move(RIDE.pos, fx * RIDE.speed * dt, fz * RIDE.speed * dt);
+  const moved = Math.hypot(RIDE.pos.x - x0, RIDE.pos.z - z0);
+  if (moved < Math.abs(RIDE.speed * dt) * 0.3) RIDE.speed *= 0.5;   // bumped into something
+  const sf = H.walk.surface(RIDE.pos.x, RIDE.pos.z);
+  RIDE.h.group.position.set(RIDE.pos.x, (sf ? sf.y : 0) + 0.03, RIDE.pos.z);
+  // the card turns all the way toward where it is going (straight up the page it is a sliver); going left it shows
+  // its printed side mirrored rather than its back
+  let yaw = Math.atan2(-fz, fx), flip = 1;
+  if (Math.cos(yaw) < 0) { yaw += Math.PI; flip = -1; }
+  yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  if (flip !== RIDE.flip) { RIDE.flip = flip; RIDE.yaw = yaw; }   // the turn through vertical: no swing back round
+  else RIDE.yaw += (yaw - RIDE.yaw) * Math.min(1, dt * 8);
+  RIDE.h.group.rotation.y = RIDE.yaw;
+  const card = RIDE.h.pivot.children[0]; card.scale.x = Math.abs(card.scale.x) * flip;
+  const hp = window.__papercraft.heroPos; hp.set(RIDE.pos.x, sf ? sf.y : 0, RIDE.pos.z); H.hero.group.position.copy(hp);
+}
 
 // ---- every frame: the camera on the hero, the car, streaming, folding, smoke --------------------------------------
 {
   const { THREE } = H, REACH = 8.5, LETGO = 11, BUDGET = 3;
-  H.fold(H.hero, true, 0.2); H.fold(CAR.h, true, 0.2);
+  H.fold(H.hero, true, 0.2); H.fold(CAR.h, true, 0.2); H.fold(BALLOON.h, true, 1.2);
   // the camera keeps the hero in the middle of the frame: its target eases after him (critically damped), a little
   // ahead of where he is walking; the key light's shadow box follows
   const cam = { x: HERO_AT[0], z: HERO_AT[1], vx: 0, vz: 0, lx: 0, lz: 0, px: HERO_AT[0], pz: HERO_AT[1] };
@@ -602,7 +920,16 @@ H.start();
     want.sort((a, b) => a[2] - b[2]);
     for (const [h, t] of live) { const vis = t.up || H.inFrame(h.group.position.x + t.dx, h.group.position.z + t.dz, 0.35, 4); if (h.group.visible !== vis) h.group.visible = vis; }
   };
+  // the keys float over the hero's head
+  const keys = document.getElementById('keys'), above = new THREE.Vector3();
+  H.onStep(() => {
+    if (!keys) return;
+    const hp = H.hero.group.position; above.set(hp.x, hp.y + 4.6, hp.z).project(H.camera);
+    const r = H.renderer.domElement.getBoundingClientRect();
+    keys.style.left = `${(r.left + (above.x + 1) / 2 * r.width).toFixed(1)}px`; keys.style.top = `${(r.top + (1 - above.y) / 2 * r.height).toFixed(1)}px`;
+  });
   H.onStep((time, dt) => {
+    driveStep(dt);
     if ((scan -= dt) <= 0) { scan = 0.25; look(); }
     for (const t0 = performance.now(); want.length && performance.now() - t0 < BUDGET;) { const [c, e] = want.shift(); if (!e.built && chunks.has(c.key)) buildPiece(c, e); }
     // the car: along its path at a gentle pace, a pause at each end, waiting when the hero is in its way
@@ -621,24 +948,34 @@ H.start();
       g.position.set(cx, (s ? s.y : 0) + 0.03, cz); g.rotation.y = yaw;
       const card = CAR.h.pivot.children[0]; card.scale.x = Math.abs(card.scale.x) * flip;
     }
-    near.length = 0; near.push(H.hero.group.position, CAR.h.group.position);
+    const hp = H.hero.group.position;
+    near.length = 0; near.push(hp, CAR.h.group.position);
     for (const [h, t] of live) {
       const x = h.group.position.x + t.dx, z = h.group.position.z + t.dz;
       let d = Infinity; for (const p of near) d = Math.min(d, Math.hypot(p.x - x, p.z - z) - t.r * 0.6);
-      if (!t.up && d < REACH) set(h, t, true, Math.max(0, d) * 0.035);
+      if (!t.up && d < REACH) { set(h, t, true, Math.max(0, d) * 0.035); if (Math.hypot(hp.x - x, hp.z - z) - t.r * 0.6 < REACH) popped(h, x, z); }
       else if (t.up && d > LETGO) set(h, t, false, 0);
+    }
+    for (const h of spins) if (h.group.visible) h.spin.obj.rotation.z -= h.spin.speed * dt;
+    // the balloon: drifting with the wind high over the page, back upwind of the camera once it has passed
+    {
+      const T = H.target;
+      BALLOON.x += dt * 0.9; BALLOON.z += dt * 0.35;
+      if (Math.hypot(BALLOON.x - T.x, BALLOON.z - T.z) > 70) { BALLOON.x = T.x - 50; BALLOON.z = T.z - 30 + ((time * 7.3) % 20); }
+      BALLOON.h.group.position.set(BALLOON.x, 12 + Math.sin(time * 0.3) * 0.6, BALLOON.z);
     }
     // smoke from the chimneys of the standing houses nearest the hero (not the ones between him and the camera: the
     // lens would blow their smoke up into white discs)
     if ((smokeT -= dt) <= 0) {
       smokeT = 0.5;
       const hp = H.hero.group.position, up = [];
-      for (const [h, t] of live) if (h.chimney && t.up && h.p > 0.9 && h.group.position.z < hp.z + 2) up.push([Math.hypot(h.group.position.x - hp.x, h.group.position.z - hp.z), h.chimney]);
+      for (const [h, t] of live) if (h.chimney && t.up && h.p > 0.9 && h.group.position.z < hp.z + 2 && h.group.position.z > hp.z - 10) up.push([Math.hypot(h.group.position.x - hp.x, h.group.position.z - hp.z), h.chimney]);
       up.sort((a, b) => a[0] - b[0]);
       for (let i = 0; i < SMOKE; i++) chimneys[i] = up[i] ? up[i][1] : { object: HIDE, offset: [0, 0, 0] };
     }
   });
 }
+window.__world = { zone, pond, region, riverD, pathD, POND, live };   // for poking at the map from the console
 requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ papercraft: 'ready' }, '*')));
 // the page around the world (bryan-yung.com/play) holds the clock while the town is out of sight
 addEventListener('message', (e) => { if (e.source === parent && e.data?.papercraft === 'run') { if (e.data.run) window.__papercraft.resume(); else window.__papercraft.step(0); } });
@@ -654,6 +991,9 @@ async function bakeAll() {
   for (const [kind, n] of Object.entries(KINDS)) for (let i = 0; i < n; i++) made.push(small(kind, i, { x: 0, z: 0 }));
   for (const s of BRIDGE_SPANS) made.push(bridgeAt(0, 0, 0, s));
   made.push(fountain(0, 0));
+  for (let i = 0; i < 3; i++) made.push(apple(0, 0, i));
+  for (const b of Object.keys(BUILDINGS)) made.push(building(0, 0, b));
+  made.push(windmill(0, 0), ferris(0, 0));
   for (const h of made) { h.group.removeFromParent(); H.hinges.splice(H.hinges.indexOf(h), 1); }
   H.walk.solids.length = ns;
   // pack: tallest first along shelves of 2048 x 2048 sheets, 4 px apart
