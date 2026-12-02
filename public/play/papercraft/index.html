@@ -77,15 +77,6 @@
   @media (max-width: 520px) { .passport-wrap { scale: .78; } }   /* phones: clear of the page's close button */
   .oops { position: fixed; z-index: 9; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80vw; margin: 0; padding: 12px 16px; border-radius: 8px;
           background: #fbf4e4; color: #5a3a20; font: italic 14px/1.4 Georgia, serif; text-align: center; box-shadow: 0 6px 18px rgba(60, 36, 16, .25); }
-  /* day / night: a paper moon (a sun by night) in the top right */
-  .moon { position: fixed; z-index: 7; right: 20px; top: 84px; width: 40px; height: 40px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center;
-          background: rgba(255, 250, 238, .9); color: #5a3a20; box-shadow: 0 2px 0 rgba(90, 58, 32, .35), 0 4px 10px rgba(60, 36, 16, .25); cursor: pointer;
-          opacity: 0; transition: opacity .6s ease, transform .2s ease; }
-  body.live .moon { opacity: .9; } .moon:hover { transform: scale(1.08); } .moon:active { transform: scale(.92); }
-  .moon svg { width: 22px; height: 22px; } .moon .m { fill: currentColor; } .moon .s { display: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-  .moon .s circle { fill: currentColor; stroke: none; }
-  body.night .moon .m { display: none; } body.night .moon .s { display: inline; }
-  @media (pointer: coarse) { .moon { top: 80px; } }
 </style>
 </head>
 <body>

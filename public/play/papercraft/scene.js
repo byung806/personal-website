@@ -466,7 +466,7 @@ const pine = (x, z, i, s = 1) => keyed(`pine${i}`, () => tag(H.popup(...PINE_ART
 // small things: a few variants of each kind
 const KINDS = { bush: 3, leafpile: 2, rock: 3, pumpkin: 2, bench: 1, bin: 1, hydrant: 1, lamp: 1, sign: 1, steps: 1, squirrel: 2, pigeon: 2, cat: 1, sternwheeler: 1, barge: 1,
   haystack: 2, scarecrow: 2, fence: 1, silo: 1, watertower: 1, sheep: 1, cow: 1, deer: 1, fox: 1, rabbit: 2, mushrooms: 2, log: 1, tent: 2, campfire: 1, reeds: 2, duck: 1,
-  crate: 2, stall: 3, gazebo: 1, balloon: 1, yacht: 1, sailboat: 2, lighthouse: 1, umbrella: 2, taxi: 1, sedan: 3, streetlight: 1 };
+  crate: 2, stall: 3, gazebo: 1, balloon: 1, sailboat: 2, lighthouse: 1, umbrella: 2, taxi: 1, sedan: 3, streetlight: 1 };
 const SMALL_ART = (kind, i) => memo(ART, kind + i, () => seeded(kind, i, () => K[kind]()));
 const small = (kind, i, o) => keyed(`${kind}${i}`, () => tag(H.popup(...SMALL_ART(kind, i), o), kind));
 // four hill sails (two per colour), each stamped stretched to its own size
@@ -640,6 +640,25 @@ function dock(x, z, nx, nz) {
     return tag(h, 'dock');
   });
 }
+// the superyacht: her side print twice (port and starboard, 2.3 apart: the starboard one mirrored to face out), joined
+// by flat decks at each level (teak on the main deck, white above) and a transom at the stern
+const YACHT_W = 2.3, YACHT_DECKS = [[-4.2, 4.5, 1.45, '#c9a86a'], [-3.2, 3.05, 2.0, '#f3efe6'], [-2.4, 2.05, 2.52, '#f3efe6'], [-1.4, 1.0, 2.92, '#e9e4d8']];
+function yachtAt(x, z, heading) {
+  return keyed('yacht3d', () => {
+    const node = new H.THREE.Group(), [pts, paint] = SMALL_ART('yacht', 0);
+    const port = makeCard(pts, { paint, paper: H.paper, seed: 1700, pxPerUnit: 30, folds: [] }); port.position.z = YACHT_W / 2; node.add(port);
+    const star = port.clone(); star.position.z = -YACHT_W / 2; star.rotation.y = Math.PI; star.scale.x = -1; node.add(star);
+    YACHT_DECKS.forEach(([x0, x1, y, c], k) => {
+      const deck = makeCard(P2.shape.rect(x1 - x0, YACHT_W), { paint: (P) => { P.gradient(P2.shade(c, 0.06), P2.shade(c, -0.08), 0); if (!k) P.draw((g) => { g.fillStyle = 'rgba(90,60,30,0.35)'; for (let u = P.box.x0; u < P.box.x1; u += 0.3) g.fillRect(u, P.box.y0, 0.03, P.box.h); }); }, paper: H.paper, seed: 1710 + k, pxPerUnit: 24, folds: [] });
+      deck.rotation.x = -Math.PI / 2; deck.position.set((x0 + x1) / 2, y, YACHT_W / 2); node.add(deck);
+    });
+    const transom = makeCard(P2.shape.rect(YACHT_W, 1.1), { paint: plain('#f3efe6'), paper: H.paper, seed: 1720, pxPerUnit: 24, folds: [] });
+    transom.rotation.y = -Math.PI / 2; transom.position.set(-4.25, 0.35, 0); node.add(transom);
+    const h = H.popup(null, null, { node, height: 3.7, x, z, yaw: heading + Math.PI / 2, scale: 1.6, self: true });
+    h.yacht = true; h.heading = heading;
+    return tag(h, 'yacht');
+  });
+}
 const lightUp = (h) => { h.lit = true; return h; };   // its windows and lamps glow by night (see the night, below)
 const fountain = (x, z) => keyed('fountain', () => tag(H.popup(...memo(ART, 'fountain', FOUNTAIN_ART), { x, z, cross: true, sway: 0.25 }), 'fountain'));
 
@@ -748,7 +767,7 @@ function plan(cx, cz) {
     if (h % 3 !== 2) {
       const dx = cx - nx * 2.5, dz = cz - nz * 2.5, yx = cx + nx * (DOCK_L - 4.5) - nz * 2.8, yz = cz + nz * (DOCK_L - 4.5) + nx * 2.8;
       put(dx, dz, () => dock(dx, dz, nx, nz), 8);
-      put(yx, yz, () => { const y = small('yacht', 0, { x: yx, z: yz, scale: 1.6 }); y.yacht = true; return y; }, 6);
+      const hd = Math.atan2(-nx, -nz); put(yx, yz, () => yachtAt(yx, yz, hd), 6);   // moored along the dock, bow out to sea
     } else { const lx = cx - nx * 4, lz = cz - nz * 4; put(lx, lz, () => lightUp(small('lighthouse', 0, { x: lx, z: lz, scale: 1.5 })), 2); }
   }
   for (let gz = Math.floor(z0 / 4) * 4; gz < z0 + CH; gz += 4) for (let gx = Math.floor(x0 / 4) * 4; gx < x0 + CH; gx += 4) {
@@ -1019,27 +1038,23 @@ function popped(h, x, z) {
   }
   ui.paint();
 }
-// ---- night: N (or the moon button) turns the evening on and off. The harness's night light and lens; every lit print
+// ---- night: day and night take turns, two minutes each. The harness's night light and lens; every lit print
 // (windows, lanterns, neon) is one shared material per key, set from here
-const moon = document.createElement('button'); moon.className = 'moon'; moon.setAttribute('aria-label', 'Day or night');
-moon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M15.5 3.5a8.5 8.5 0 1 0 5 15.2A9 9 0 0 1 15.5 3.5z"/><g class="s"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></g></svg>';
-document.body.appendChild(moon);
-const toggleNight = () => { NIGHT.to = NIGHT.to ? 0 : 1; document.body.classList.toggle('night', !!NIGHT.to); };
-moon.addEventListener('click', toggleNight);
-addEventListener('keydown', (e) => { if (e.key === 'n' || e.key === 'N') toggleNight(); });
+let cycle = 0;
 H.onStep((t, dt) => {
+  if ((cycle += dt) > 120) { cycle = 0; NIGHT.to = 1 - NIGHT.to; }   // every two minutes, day turns to night or back
   if (NIGHT.k === NIGHT.to) return;
-  NIGHT.k = NIGHT.to > NIGHT.k ? Math.min(1, NIGHT.k + dt / 2.5) : Math.max(0, NIGHT.k - dt / 2.5);
+  NIGHT.k = NIGHT.to > NIGHT.k ? Math.min(1, NIGHT.k + dt / 8) : Math.max(0, NIGHT.k - dt / 8);
   H.mixMood('day', 'night', NIGHT.k * NIGHT.k * (3 - 2 * NIGHT.k));
   const g = glowNow(); for (const fn of GLOWS.values()) fn(g);
 });
 // ---- the superyacht: walk up to one at a dock and press C to take her out; C again near any shore to step off
-const SEA = { h: keyed('yacht0', () => H.popup(...SMALL_ART('yacht', 0), { x: HERO_AT[0], z: HERO_AT[1] + 400, scale: 1.6 })), on: false, home: null,
+const SEA = { h: yachtAt(HERO_AT[0], HERO_AT[1] + 400, 0), on: false, home: null,
   pos: new H.THREE.Vector3(), heading: 0, speed: 0, yaw: 0, flip: 0 };
 SEA.h.group.visible = false;
 const yachtNear = () => { const hp = H.hero.group.position; let best = null, bd = 10.5; for (const [h] of live) if (h.yacht && h.group.visible) { const d = Math.hypot(h.group.position.x - hp.x, h.group.position.z - hp.z); if (d < bd) { bd = d; best = h; } } return best; };
 function board(y) {
-  SEA.on = true; SEA.home = y; SEA.speed = 0; SEA.flip = 0; SEA.pos.copy(y.group.position); SEA.heading = Math.atan2(-FACING.x, -FACING.z);
+  SEA.on = true; SEA.home = y; SEA.speed = 0; SEA.pos.copy(y.group.position); SEA.heading = y.heading ?? Math.atan2(-FACING.x, -FACING.z);
   y.group.visible = false; SEA.h.group.visible = true; SEA.h.group.position.copy(SEA.pos); H.fold(SEA.h, true, 0);
   H.flags.WALK = false; H.hero.group.visible = false; ui.news('the superyacht · C near a shore to step off', 3200);
 }
@@ -1062,10 +1077,8 @@ function sail(dt) {
   const fx = -Math.sin(SEA.heading), fz = -Math.cos(SEA.heading), nx = SEA.pos.x + fx * SEA.speed * dt, nz = SEA.pos.z + fz * SEA.speed * dt;
   if (oceanD(nx, nz) > 3) { SEA.pos.x = nx; SEA.pos.z = nz; } else SEA.speed *= 0.3;   // she only floats on the sea
   const g = SEA.h.group; g.position.set(SEA.pos.x, 0.05 + Math.sin(performance.now() / 700) * 0.06, SEA.pos.z);
-  let yaw = Math.atan2(-fz, fx), flip = 1; if (Math.cos(yaw) < 0) { yaw += Math.PI; flip = -1; } yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-  yaw = Math.max(-0.96, Math.min(0.96, yaw));   // a big boat never goes edge-on: at most 55 deg off the camera
-  if (flip !== SEA.flip) { SEA.flip = flip; SEA.yaw = yaw; } else SEA.yaw += (yaw - SEA.yaw) * Math.min(1, dt * 5);
-  g.rotation.y = SEA.yaw; g.rotation.z = Math.sin(performance.now() / 900) * 0.02; const card = SEA.h.pivot.children[0]; card.scale.x = Math.abs(card.scale.x) * flip;
+  g.rotation.y = SEA.heading + Math.PI / 2;   // she has width now: she turns all the way round
+  g.rotation.z = Math.sin(performance.now() / 900) * 0.015;
   const hp = window.__papercraft.heroPos; hp.set(SEA.pos.x, 0, SEA.pos.z); H.hero.group.position.copy(hp);
 }
 // the way the hero last walked (the car starts out facing it)
@@ -1255,7 +1268,7 @@ async function bakeAll() {
   for (const b of Object.keys(BUILDINGS)) made.push(building(0, 0, b));
   made.push(windmill(0, 0), ferris(0, 0));
   for (let i = 0; i < 6; i++) made.push(tower(0, 0, i, false), tower(0, 0, i, true));
-  made.push(dock(0, 0, 0, -1));
+  made.push(dock(0, 0, 0, -1), yachtAt(0, 0, 0));
   for (const h of made) { h.group.removeFromParent(); H.hinges.splice(H.hinges.indexOf(h), 1); }
   H.walk.solids.length = ns;
   // pack: tallest first along shelves of 2048 x 2048 sheets, 4 px apart
