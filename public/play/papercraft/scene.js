@@ -52,11 +52,17 @@ const riverD = (x, z) => wrap(qR(x, z), PR) / Math.hypot(...grad(qR, x, z));   /
 const pathD = (x, z) => wrap(qP(x, z), PP) / Math.hypot(...grad(qP, x, z));
 // region: > 0.42 town, < -0.38 woods, between: meadow
 const region = (x, z) => Math.sin(x * 0.021 + 0.7) * Math.sin(z * 0.026 + 1.9) + 0.5 * Math.sin(x * 0.013 - z * 0.017 + 3.1);
-const TOWN = 0.42, WOODS = -0.38;
+const TOWN = 0.42, WOODS = -0.38, CITY = 0.95;   // the hearts of the biggest towns are cities
+// the ocean: a very slow field; past its shore line the page is sea (oceanD: units out to sea, negative inland)
+const OCEAN = 0.75;
+const oceanF = (x, z) => Math.sin(x * 0.0061 + 0.3) * Math.cos(z * 0.0073 + 1.1) + 0.45 * Math.sin((x - z) * 0.0045 + 2.0);
+const oceanD = (x, z) => (oceanF(x, z) - OCEAN) / Math.hypot(...grad(oceanF, x, z));
+// the city's grid: an avenue every 16 units (z), a cross street every 20 (x)
+const AVE = 16, STREET = 20;
 // between town and woods, a second slow field picks farm (patchwork fields), orchard (apple rows) or meadow
 const kindF = (x, z) => Math.sin(x * 0.017 + 2.3) * Math.cos(z * 0.019 + 0.4) + 0.4 * Math.sin((x + z) * 0.011 + 1.2);
 const FARM = 0.3, ORCHARD = -0.4, PATCH = [22, 16];
-const zone = (x, z) => { const r = region(x, z); if (r > TOWN) return 'town'; if (r < WOODS) return 'woods'; const k = kindF(x, z); return k > FARM ? 'farm' : k < ORCHARD ? 'orchard' : 'meadow'; };
+const zone = (x, z) => { const r = region(x, z); if (r > CITY) return 'city'; if (r > TOWN) return 'town'; if (r < WOODS) return 'woods'; const k = kindF(x, z); return k > FARM ? 'farm' : k < ORCHARD ? 'orchard' : 'meadow'; };
 // ponds: the high spots of a third field, kept off rivers, paths, towns and woods (soft, so their banks stay round)
 const POND = 1.5;
 const pond = (x, z) => { const r = region(x, z);
@@ -64,7 +70,7 @@ const pond = (x, z) => { const r = region(x, z);
     - 0.3 * Math.max(0, 9 - Math.abs(riverD(x, z))) - 0.3 * Math.max(0, 5 - Math.abs(pathD(x, z))) - 3 * Math.max(0, r - (TOWN - 0.1)) - 3 * Math.max(0, WOODS + 0.1 - r); };
 const f6 = (v) => v.toFixed(6);
 const GROUND_GLSL = /* glsl */`
-uniform vec3 gWheat, gCrop, gSoil, gHedge, gPond, gLily;
+uniform vec3 gWheat, gCrop, gSoil, gHedge, gPond, gLily, gSand, gShallow, gSea, gDeepSea, gConcrete, gAsphalt, gLane, gStripe;
 uniform vec3 gGround, gWash, gWarm, gPark, gWoods, gTown, gStreet, gBank, gRiver, gDeep, gFoam, gPath, gPathHi, gFringe, gLeafA, gLeafB, gLeafC, gTick;
 // smoothstep that also runs downhill (GLSL's is undefined for edge0 > edge1)
 float ss( float a, float b, float x ) { float t = clamp( ( x - a ) / ( b - a ), 0.0, 1.0 ); return t * t * ( 3.0 - 2.0 * t ); }
@@ -80,6 +86,8 @@ float wrapP( float q, float P ) { return q - P * floor( q / P + 0.5 ); }
 float riverD( vec2 p ) { vec2 g = vec2( qR( p + vec2( 0.5, 0.0 ) ) - qR( p - vec2( 0.5, 0.0 ) ), qR( p + vec2( 0.0, 0.5 ) ) - qR( p - vec2( 0.0, 0.5 ) ) ); return wrapP( qR( p ), ${PR}.0 ) / length( g ); }
 float pathD( vec2 p ) { vec2 g = vec2( qP( p + vec2( 0.5, 0.0 ) ) - qP( p - vec2( 0.5, 0.0 ) ), qP( p + vec2( 0.0, 0.5 ) ) - qP( p - vec2( 0.0, 0.5 ) ) ); return wrapP( qP( p ), ${PP}.0 ) / length( g ); }
 float region( vec2 p ) { return sin( p.x * 0.021 + 0.7 ) * sin( p.y * 0.026 + 1.9 ) + 0.5 * sin( p.x * 0.013 - p.y * 0.017 + 3.1 ); }
+float oceanF( vec2 p ) { return sin( p.x * 0.0061 + 0.3 ) * cos( p.y * 0.0073 + 1.1 ) + 0.45 * sin( ( p.x - p.y ) * 0.0045 + 2.0 ); }
+float oceanD( vec2 p ) { vec2 g = vec2( oceanF( p + vec2( 0.5, 0.0 ) ) - oceanF( p - vec2( 0.5, 0.0 ) ), oceanF( p + vec2( 0.0, 0.5 ) ) - oceanF( p - vec2( 0.0, 0.5 ) ) ); return ( oceanF( p ) - ${OCEAN} ) / length( g ); }
 float kindF( vec2 p ) { return sin( p.x * 0.017 + 2.3 ) * cos( p.y * 0.019 + 0.4 ) + 0.4 * sin( ( p.x + p.y ) * 0.011 + 1.2 ); }
 float pondV( vec2 p, float r, float rd, float pd ) { return sin( p.x * 0.09 + 1.7 ) * sin( p.y * 0.11 + 0.3 ) + 0.6 * sin( p.x * 0.05 - p.y * 0.07 + 2.9 ) + 0.5 * sin( p.x * 0.023 + p.y * 0.031 )
   - 0.3 * max( 0.0, 9.0 - abs( rd ) ) - 0.3 * max( 0.0, 5.0 - abs( pd ) ) - 3.0 * max( 0.0, r - ${TOWN - 0.1} ) - 3.0 * max( 0.0, ${WOODS + 0.1} - r ); }
@@ -149,6 +157,34 @@ vec3 groundColor( vec2 p ) {
   col = mix( col, gDeep, water * ss( 2.0, 0.5, abs( rd + sin( p.x * 0.3 + p.y * 0.2 ) * 0.4 ) ) * 0.55 );
   float rip = dash( p * vec2( 1.0, 2.2 ), 1.4, 0.5, 1.1, 91.0 );
   col = mix( col, gHash( floor( p * vec2( 1.0, 2.2 ) / 1.4 ) + 5.0 ) < 0.66 ? gFoam : gDeep, water * ss( 0.13, 0.07, rip ) * 0.85 );
+  // the city: paving in squares, wide asphalt avenues and cross streets, lane marks, crosswalks at the corners
+  float city = ss( ${CITY - 0.06}, ${CITY + 0.04}, reg );
+  if ( city > 0.001 ) {
+    float za = p.y - ${AVE}.0 * floor( p.y / ${AVE}.0 + 0.5 ), xs = p.x - ${STREET}.0 * floor( p.x / ${STREET}.0 + 0.5 );
+    vec3 pave = gConcrete * ( 1.0 - 0.06 * ( step( 0.94, fract( p.x / 2.0 ) ) + step( 0.94, fract( p.y / 2.0 ) ) ) );
+    float road = max( 1.0 - ss( 2.1, 2.25, abs( za ) ), 1.0 - ss( 1.7, 1.85, abs( xs ) ) );
+    vec3 rc = gAsphalt * ( 0.94 + 0.12 * gNoise( p * 3.0 ) );
+    rc = mix( rc, gLane, ( 1.0 - ss( 0.05, 0.08, abs( za ) ) ) * step( 0.45, fract( p.x / 2.2 ) ) * step( 2.0, abs( xs ) ) );
+    rc = mix( rc, gStripe, ( 1.0 - ss( 0.05, 0.08, abs( xs ) ) ) * step( 0.5, fract( p.y / 1.8 ) ) * step( 2.4, abs( za ) ) );
+    float cross1 = step( abs( xs ), 1.7 ) * step( 2.35, abs( za ) ) * step( abs( za ), 3.2 ) * step( 0.5, fract( p.x / 0.5 ) );
+    float cross2 = step( abs( za ), 2.1 ) * step( 1.95, abs( xs ) ) * step( abs( xs ), 2.8 ) * step( 0.5, fract( p.y / 0.5 ) );
+    vec3 cc = mix( pave, rc, road );
+    cc = mix( cc, gStripe, max( cross1, cross2 ) * 0.9 );
+    col = mix( col, cc, city );
+  }
+  // the ocean: a sand beach, the wet edge, a line of foam, then the sea getting deeper, waves on it
+  float od = oceanD( p ), sn = ( gNoise( p * 0.35 ) - 0.5 ) * 1.6 + ( gNoise( p * 1.3 ) - 0.5 ) * 0.5;
+  float sand = ss( -7.0, -5.0, od + sn );
+  if ( sand > 0.001 ) {
+    col = mix( col, gSand * ( 0.97 + 0.06 * gNoise( p * 4.0 ) ), sand );
+    col = mix( col, gSand * 0.84, ss( -1.6, -0.2, od + sn * 0.6 ) * 0.7 );
+    float sea = ss( -0.05, 0.05, od + sn * 0.6 );
+    vec3 w = mix( gShallow, gSea, ss( 1.5, 16.0, od ) ); w = mix( w, gDeepSea, ss( 18.0, 70.0, od ) );
+    col = mix( col, w, sea );
+    col = mix( col, gFoam, ss( 0.45, 0.0, abs( od + sn * 0.6 - 0.7 ) ) * 0.85 );
+    float wv = dash( p * vec2( 1.0, 2.6 ), 2.4, 0.38, 1.8, 131.0 );
+    col = mix( col, gFoam, sea * ss( 0.16, 0.08, wv ) * ss( 1.0, 4.0, od ) * 0.7 );
+  }
   return col;
 }
 `;
@@ -158,6 +194,8 @@ const H = createHarness({ ground: C.ground, view: { pitch: 47, dist: 46, target:
   maxPixelRatio: 1.25, adaptive: true, walkSpeed: 1.35, light: { mapSize: 2048, shadowExtent: 34 },
   lens: { dofScale: 0.5, samples: 2, taps: 16, ao: 0 } });   // the lighter lens: about half the frame time of the kit's
 
+// a piece whose print has a lit part (a lantern, a lamp head): it glows by night
+const glowing = ([pts, paint], lit) => [pts, (P) => { paint(P); P.glow(lit); }];
 // ---- the art: prints for the pieces (each is printed once per variant, or baked) ------------------------------
 let rnd = P2.rng(17);
 const D = P2.draw2, between = (a, b) => a + rnd() * (b - a), pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -228,7 +266,7 @@ const K = {
   leafpile: () => [P2.roughen(P2.shape.mound(rnd, { w: 3.2, h: 1.1, lobes: 9, depth: 0.3 }), rnd), (P) => { P.gradient('#d98a36', '#a8452c', 0); P.felt(0.8); P.layer((g) => { for (let k = 0; k < 14; k++) { g.fillStyle = pick([C.leafC, C.leafB, '#f2c260', C.leafD]); P2.fillLeaf(g, P.box.x0 + P.box.w * P.r(), P.box.y0 + P.box.h * P.r() * 0.9, P.box.h * 0.42, P.r() * 6.28, 0.42); } }, C.leafC, { lip: 0.7 }); P.rim(); }],
   rock: () => { const w = between(2.4, 3.4); return [P2.roughen(P2.shape.mound(rnd, { w, h: w * 0.55, lobes: 4, depth: 0.1 }), rnd), (P) => { P.gradient(P2.shade(C.stone, 0.12), P2.shade(C.stone, -0.18), 0.4); P.layer((g) => { g.beginPath(); g.moveTo(P.box.x0 + P.box.w * 0.55, P.box.y0); g.lineTo(P.box.x1, P.box.y0); g.lineTo(P.box.x1, P.box.y1); g.closePath(); g.fill(); }, P2.shade(C.stone, -0.2), { lip: 0.6 }); P.marks('dot', { color: '#efe4c8', alpha: 0.4, size: 0.04, density: 0.5 }); P.rim(); }]; },
   bench: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#3a3a36'); D.rect(g, -0.9, 0, 0.12, 0.62); D.rect(g, 0.78, 0, 0.12, 0.62); g.fillStyle = i('#7a4e2e'); D.rect(g, -1, 0.5, 2, 0.14, 0.03); D.rect(g, -1, 0.8, 2, 0.13, 0.03); D.rect(g, -1, 1.04, 2, 0.13, 0.03); g.fillStyle = i('#3a3a36'); D.rect(g, -0.94, 0.5, 0.1, 0.7); D.rect(g, 0.84, 0.5, 0.1, 0.7); }, { w: 2.2, h: 1.3, name: 'bench' }),
-  lamp: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#2e3a36'); D.rect(g, -0.2, 0, 0.4, 0.2, 0.05); D.rect(g, -0.07, 0, 0.14, 2.7); D.rect(g, -0.28, 2.6, 0.56, 0.12, 0.03); g.fillStyle = i('#ffd98a'); D.poly(g, [[-0.24, 2.72], [0.24, 2.72], [0.3, 3.2], [-0.3, 3.2]]); g.fillStyle = i('#2e3a36'); D.poly(g, [[-0.36, 3.18], [0.36, 3.18], [0, 3.46]]); }, { w: 0.8, h: 3.5, name: 'lamp' }),
+  lamp: () => glowing(P2.drawnPiece((g, i) => { g.fillStyle = i('#2e3a36'); D.rect(g, -0.2, 0, 0.4, 0.2, 0.05); D.rect(g, -0.07, 0, 0.14, 2.7); D.rect(g, -0.28, 2.6, 0.56, 0.12, 0.03); g.fillStyle = i('#ffd98a'); D.poly(g, [[-0.24, 2.72], [0.24, 2.72], [0.3, 3.2], [-0.3, 3.2]]); g.fillStyle = i('#2e3a36'); D.poly(g, [[-0.36, 3.18], [0.36, 3.18], [0, 3.46]]); }, { w: 0.8, h: 3.5, name: 'lamp' }), (gc) => gc.fillRect(-0.24, 2.72, 0.48, 0.48)),
   hydrant: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#d8a52a'); D.rect(g, -0.22, 0, 0.44, 0.75, 0.06); D.rect(g, -0.34, 0.38, 0.68, 0.14, 0.04); g.fillStyle = i('#e9bd3c'); D.ell(g, 0, 0.78, 0.24, 0.16); g.fillStyle = i('#3a3a36', 'print'); D.ell(g, 0, 0.45, 0.06, 0.06); }, { w: 0.8, h: 1.0, name: 'hydrant' }),
   steps: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#bfb39a'); for (let s = 0; s < 6; s++) D.rect(g, -0.9 + s * 0.3, 0, 0.3, 0.3 + s * 0.3); g.fillStyle = i('#3e4a48'); D.rect(g, -0.95, 0.3, 0.06, 0.9); D.poly(g, [[-0.95, 1.2], [0.85, 2.7], [0.85, 2.82], [-0.95, 1.32]]); D.rect(g, 0.8, 1.8, 0.06, 1.0); g.fillStyle = i('#9a8e76', 'print'); for (let s = 0; s < 6; s++) D.rect(g, -0.9 + s * 0.3, 0.26 + s * 0.3, 0.3, 0.04); }, { w: 2.0, h: 2.9, name: 'city steps' }),
   sign: () => P2.drawnPiece((g, i) => { g.fillStyle = i('#3e4a48'); D.rect(g, -0.05, 0, 0.1, 2.3); g.fillStyle = i('#2f6a4a'); D.rect(g, -0.75, 1.9, 1.5, 0.36, 0.05); g.fillStyle = i('#f1e4c6', 'print'); D.rect(g, -0.6, 2.05, 1.2, 0.05); }, { w: 1.6, h: 2.4, name: 'street sign' }),
@@ -286,6 +324,40 @@ const K = {
     g.fillStyle = i('#26303a'); D.ell(g, -0.95, 0.27, 0.3, 0.3); D.ell(g, 0.95, 0.27, 0.3, 0.3);
     g.fillStyle = i('#d9d2c2', 'print'); D.ell(g, -0.95, 0.27, 0.13, 0.13); D.ell(g, 0.95, 0.27, 0.13, 0.13);
   }, { w: 3.4, h: 1.2, name: 'convertible' }),
+  // the sea
+  yacht: () => P2.drawnPiece((g, i) => {
+    g.fillStyle = i('#1e2a40'); D.poly(g, [[-4.2, 0.3], [3.6, 0.3], [4.7, 1.0], [-4.3, 0.9]]);
+    g.fillStyle = i('#f6f3ec'); D.poly(g, [[-4.3, 0.8], [4.4, 0.85], [4.8, 1.45], [-4.2, 1.45]]);
+    g.fillStyle = i('#c9a86a', 'print'); D.rect(g, -4.2, 1.4, 8.7, 0.06);
+    g.fillStyle = i('#2c3a52', 'print'); for (let x = -3.6; x < 3.4; x += 0.55) D.ell(g, x, 1.1, 0.07, 0.07);
+    g.fillStyle = i('#f6f3ec'); D.poly(g, [[-3.3, 1.42], [2.4, 1.42], [3.2, 2.0], [-3.2, 2.02]]);
+    g.fillStyle = i('#2c3a52', 'print'); D.poly(g, [[-3.0, 1.56], [2.3, 1.56], [2.75, 1.82], [-2.9, 1.82]]);
+    g.fillStyle = i('#f6f3ec'); D.poly(g, [[-2.5, 1.98], [1.5, 1.98], [2.15, 2.52], [-2.4, 2.52]]);
+    g.fillStyle = i('#2c3a52', 'print'); D.poly(g, [[-2.2, 2.1], [1.5, 2.1], [1.9, 2.37], [-2.1, 2.37]]);
+    g.fillStyle = i('#f6f3ec'); D.poly(g, [[-1.5, 2.48], [0.6, 2.48], [1.05, 2.92], [-1.4, 2.92]]);
+    g.fillStyle = i('#2c3a52', 'print'); D.rect(g, -1.3, 2.58, 2.05, 0.2, 0.05);
+    g.fillStyle = i('#d9d4c8'); D.poly(g, [[-0.9, 2.88], [-0.7, 2.88], [-0.2, 3.5], [-0.4, 3.5]]); D.rect(g, -0.5, 3.45, 0.8, 0.1, 0.03);
+    g.fillStyle = i('#c23a2c'); D.poly(g, [[-4.22, 1.45], [-4.22, 2.15], [-3.75, 1.98]]);
+  }, { w: 9.6, h: 3.7, name: 'superyacht' }),
+  sailboat: () => { const c = pick(['#c23a2c', '#3f6a8a', '#e7b62e']); return P2.drawnPiece((g, i) => { g.fillStyle = i('#8a4a32'); D.poly(g, [[-1.3, 0.2], [1.4, 0.2], [1.7, 0.6], [-1.5, 0.6]]); g.fillStyle = i('#6b4a2c'); D.rect(g, -0.05, 0.6, 0.08, 2.8); g.fillStyle = i('#f3ead6'); D.poly(g, [[0.05, 0.75], [0.05, 3.3], [1.4, 0.85]]); g.fillStyle = i(c); D.poly(g, [[-0.08, 0.85], [-0.08, 2.9], [-1.1, 0.9]]); }, { w: 3.4, h: 3.5, name: 'sailboat' }); },
+  lighthouse: () => { const [pts, paint] = P2.drawnPiece((g, i) => { g.fillStyle = i('#f3ead6'); D.poly(g, [[-0.9, 0], [0.9, 0], [0.55, 5.6], [-0.55, 5.6]]); g.fillStyle = i('#c23a2c', 'print'); for (const y of [0.9, 2.5, 4.1]) D.poly(g, [[-0.9 + y * 0.062, y], [0.9 - y * 0.062, y], [0.9 - (y + 0.8) * 0.062, y + 0.8], [-0.9 + (y + 0.8) * 0.062, y + 0.8]]); g.fillStyle = i('#2e3a36'); D.rect(g, -0.75, 5.55, 1.5, 0.18); D.rect(g, -0.5, 5.7, 1.0, 0.8); g.fillStyle = i('#ffe39a'); D.rect(g, -0.38, 5.82, 0.76, 0.58); g.fillStyle = i('#c23a2c'); D.poly(g, [[-0.6, 6.45], [0.6, 6.45], [0, 7.1]]); }, { w: 2.0, h: 7.2, name: 'lighthouse' });
+    return [pts, (P) => { paint(P); P.glow((gc) => gc.fillRect(-0.38, 5.82, 0.76, 0.58)); }]; },
+  umbrella: () => { const c = pick(['#c23a2c', '#3f6a8a', '#e7b62e', '#2f5a52']); return P2.drawnPiece((g, i) => { g.fillStyle = i('#d9cdb4'); D.rect(g, -0.04, 0, 0.08, 1.9); g.fillStyle = i('#f3ead6'); D.poly(g, [[-1.1, 1.75], [1.1, 1.75], [0, 2.35]]); g.fillStyle = i(c, 'print'); D.poly(g, [[-1.1, 1.75], [-0.37, 1.75], [0, 2.35]]); D.poly(g, [[0.37, 1.75], [1.1, 1.75], [0, 2.35]]); g.fillStyle = i(c); D.rect(g, -0.9, 0, 1.3, 0.12, 0.04); }, { w: 2.3, h: 2.4, name: 'beach umbrella' }); },
+  // the city
+  taxi: () => P2.drawnPiece((g, i) => {
+    g.fillStyle = i('#e7b62e'); D.poly(g, [[-1.25, 0.22], [1.25, 0.22], [1.3, 0.7], [0.75, 0.78], [0.45, 1.2], [-0.75, 1.2], [-1.05, 0.78], [-1.3, 0.7]]);
+    g.fillStyle = i('#e9e2cc'); D.poly(g, [[-0.66, 0.82], [-0.1, 0.82], [-0.1, 1.12], [-0.6, 1.12]]); D.poly(g, [[0.02, 0.82], [0.5, 0.82], [0.36, 1.12], [0.02, 1.12]]);
+    g.fillStyle = i('#26303a', 'print'); for (let k = 0; k < 6; k++) D.rect(g, -1.2 + k * 0.4, 0.5, 0.2, 0.08);
+    g.fillStyle = i('#f3ead6'); D.rect(g, -0.25, 1.2, 0.5, 0.16, 0.04);
+    g.fillStyle = i('#26303a'); D.ell(g, -0.72, 0.24, 0.26, 0.26); D.ell(g, 0.72, 0.24, 0.26, 0.26);
+  }, { w: 2.7, h: 1.45, name: 'taxi' }),
+  sedan: () => { const c = pick(['#8a3a2c', '#3f6a8a', '#2f5a52', '#e9e2d4', '#33303a']); return P2.drawnPiece((g, i) => {
+    g.fillStyle = i(c); D.poly(g, [[-1.4, 0.22], [1.4, 0.22], [1.45, 0.66], [0.9, 0.72], [0.5, 1.12], [-0.8, 1.12], [-1.2, 0.72], [-1.45, 0.66]]);
+    g.fillStyle = i('#c9d6da'); D.poly(g, [[-0.72, 0.76], [-0.12, 0.76], [-0.12, 1.05], [-0.62, 1.05]]); D.poly(g, [[0.0, 0.76], [0.6, 0.76], [0.42, 1.05], [0.0, 1.05]]);
+    g.fillStyle = i('#26303a'); D.ell(g, -0.82, 0.24, 0.26, 0.26); D.ell(g, 0.82, 0.24, 0.26, 0.26);
+  }, { w: 3.0, h: 1.2, name: 'sedan' }); },
+  streetlight: () => { const [pts, paint] = P2.drawnPiece((g, i) => { g.fillStyle = i('#3a3e46'); D.rect(g, -0.09, 0, 0.18, 4.4); D.poly(g, [[-0.09, 4.3], [1.0, 4.55], [1.0, 4.68], [-0.09, 4.45]]); g.fillStyle = i('#f3ead6'); D.rect(g, 0.6, 4.3, 0.55, 0.22, 0.06); }, { w: 1.4, h: 4.8, name: 'streetlight' });
+    return [pts, (P) => { paint(P); P.glow((gc) => gc.fillRect(0.6, 4.3, 0.55, 0.22)); }]; },
   hill: (k, col) => { const w = 16 - k * 2.4, h = 7 - k * 1.5; return [P2.roughen(P2.shape.hill(rnd, { w, h, bumps: 3 }), rnd), (P) => { const c = P2.shade(col, -0.16 + k * 0.12); P.gradient(P2.shade(c, 0.08), P2.shade(c, -0.1), 0); P.felt(0.8); P.marks('tick', { color: P2.shade(c, -0.3), alpha: 0.35, size: 0.04, angle: 0.4 }); P.layer((g) => { for (let n = 0; n < 7; n++) { const x = P.box.x0 + P.box.w * (0.1 + 0.8 * n / 6), y = P.box.y0 + P.box.h * (0.55 + 0.2 * Math.sin(n)); D.rect(g, x, y, P.box.w * 0.045, P.box.h * 0.12); } }, P2.shade(C.brick, -0.1 + k * 0.08), { lip: 0.6, depth: 0.6 }); P.rim(); }]; },
 };
 
@@ -383,8 +455,8 @@ function house(x, z, i, yaw) {
       paint: (P) => { P.gradient('#a8553a', '#7e3e2c', 0.5); P.marks('brick', { color: '#3e1c12', alpha: 0.5, size: 0.14 }); P.draw((gg) => { gg.fillStyle = '#4a2a20'; gg.fillRect(P.box.x0 - 1, P.box.y1 - P.box.h * 0.14, P.box.w + 2, P.box.h * 0.14 + 1); }); } });
     ch.position.set(w * 0.28, -roofH * 0.2, 0); node.userData.ridge.add(ch);
     const h = H.popup(null, null, { node, height: wallH + roofH, x, z, yaw, solid: Math.min(w, d) * 0.62 });
-    H.glowing(h.group); h.chimney = { object: ch, offset: [0, chH * 1.02, 0] };
-    return tag(h, 'house');
+    h.chimney = { object: ch, offset: [0, chH * 1.02, 0] };
+    return tag(lightUp(h), 'house');
   }));
 }
 const TREE_ART = (i) => memo(ART, 'tree' + i, () => seeded('tree', i, () => { const [leaf, acc] = TREE_TONES[i % 4], h = between(7.5, 8.5); return [P2.roughen(treeShape(h * 0.8, h), rnd), paintTree(leaf, acc)]; }));
@@ -394,7 +466,7 @@ const pine = (x, z, i, s = 1) => keyed(`pine${i}`, () => tag(H.popup(...PINE_ART
 // small things: a few variants of each kind
 const KINDS = { bush: 3, leafpile: 2, rock: 3, pumpkin: 2, bench: 1, bin: 1, hydrant: 1, lamp: 1, sign: 1, steps: 1, squirrel: 2, pigeon: 2, cat: 1, sternwheeler: 1, barge: 1,
   haystack: 2, scarecrow: 2, fence: 1, silo: 1, watertower: 1, sheep: 1, cow: 1, deer: 1, fox: 1, rabbit: 2, mushrooms: 2, log: 1, tent: 2, campfire: 1, reeds: 2, duck: 1,
-  crate: 2, stall: 3, gazebo: 1, balloon: 1 };
+  crate: 2, stall: 3, gazebo: 1, balloon: 1, yacht: 1, sailboat: 2, lighthouse: 1, umbrella: 2, taxi: 1, sedan: 3, streetlight: 1 };
 const SMALL_ART = (kind, i) => memo(ART, kind + i, () => seeded(kind, i, () => K[kind]()));
 const small = (kind, i, o) => keyed(`${kind}${i}`, () => tag(H.popup(...SMALL_ART(kind, i), o), kind));
 // four hill sails (two per colour), each stamped stretched to its own size
@@ -493,8 +565,8 @@ function building(x, z, name, yaw = 0) {
       ch.position.set(b.w * 0.25, -b.roofH * 0.25, 0); node.userData.ridge.add(ch); chimney = { object: ch, offset: [0, 1.25, 0] };
     }
     const h = H.popup(null, null, { node, height: b.wallH + b.roofH, x, z, yaw, solid: Math.min(b.w, b.d) * 0.62 });
-    H.glowing(h.group); if (chimney) h.chimney = chimney;
-    return tag(h, name);
+    if (chimney) h.chimney = chimney;
+    return tag(lightUp(h), name);
   });
 }
 // things that turn: a windmill's sails, a ferris wheel (a card on a pivot at its hub, turned every frame)
@@ -516,16 +588,70 @@ function herd(x, z, kind, n) {   // a few of one animal, grazing together
   return clusterLayout(x, z, { n, size: 6, seed: hashI(x, z, 2) & 1023 }).filter((c) => clear(c.x, c.z, 0.3)).map((c) => {
     const h = small(kind, hashI(c.x, c.z) % KINDS[kind], { x: c.x, z: c.z, yaw: c.yaw, scale: 1.5 }); h.behaviour = BEHAVIOUR[kind]; return h; });
 }
+// the city's towers: six glass-and-stone box folds, tall, flat-roofed, their windows lit by night; some wear a neon
+// sign over the shop at their foot (pink, cyan, gold: the glow layer in its own colour, the material lit white)
+const TOWER = Array.from({ length: 6 }, (_, i) => { const r = P2.rng(1300 + i * 17), b = (a, c) => a + r() * (c - a);
+  return { i, w: b(4.4, 5.2), d: b(3.6, 4.6), wallH: b(9, 16), base: ['#8f9aa3', '#b9a88e', '#6f7b86', '#a5927a', '#4f5a66', '#c2b8a6'][i], glass: ['#2f4258', '#3a4a5e', '#24364a', '#40525e', '#1f2c3c', '#33465a'][i] }; });
+const towerFront = (base, glass) => (P) => {
+  const { box } = P, cols = Math.max(3, Math.round(box.w / 0.95)), rows = Math.max(4, Math.round(box.h / 1.15)), cw = box.w / cols, rh = box.h / rows;
+  P.gradient(P2.shade(base, 0.08), P2.shade(base, -0.12), 0.3); P.felt(0.4);
+  const win = []; for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) win.push([box.x0 + c * cw + cw * 0.12, box.y0 + r * rh + rh * 0.16, cw * 0.76, rh * 0.62]);
+  P.layer((gg) => win.forEach(([x, y, w, h]) => D.rect(gg, x, y, w, h)), glass, { lip: 0.35, depth: 0.4 });
+  P.draw((gg) => { gg.fillStyle = 'rgba(255,255,255,0.12)'; win.forEach(([x, y, w, h]) => gg.fillRect(x, y + h * 0.55, w * 0.5, h * 0.4)); });
+  P.glow((gc) => win.forEach(([x, y, w, h]) => { if (P.r() < 0.42) gc.fillRect(x, y, w, h); }));
+  P.layer((gg) => D.rect(gg, box.x0 + 0.25, box.y0, box.w - 0.5, rh * 0.78, 0.04), '#2a2a32', { lip: 0.4 });
+  P.glow((gc) => gc.fillRect(box.x0 + 0.35, box.y0 + 0.05, box.w - 0.7, rh * 0.65));
+  P.innerShade(P2.shade(base, -0.6), { alpha: 0.3, blurPx: 10 });
+};
+const towerSide = (base, glass) => (P) => {
+  const { box } = P, rows = Math.max(4, Math.round(box.h / 1.15)), rh = box.h / rows;
+  P.gradient(P2.shade(base, 0.0), P2.shade(base, -0.18), 0.3); P.felt(0.4);
+  P.layer((gg) => { for (let r = 1; r < rows; r++) D.rect(gg, box.x0 + 0.25, box.y0 + r * rh + rh * 0.2, box.w - 0.5, rh * 0.5); }, glass, { lip: 0.3, depth: 0.4 });
+  P.innerShade(P2.shade(base, -0.6), { alpha: 0.35, blurPx: 10 });
+};
+const NEON = [['NOODLES', '#ff4fa3'], ['OPEN', '#4fe3ff'], ['24H', '#ffd24f'], ['ARCADE', '#b86bff'], ['BAR', '#ff6a4f'], ['RAMEN', '#4fffb0']];
+const neonArt = (k) => { const [text, c] = NEON[k], w = 0.5 * text.length + 0.7, h = 1.0;
+  const word = (g) => { g.save(); g.translate(0, h / 2); g.scale(0.01, -0.01); g.font = 'bold 56px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 0, 4); g.restore(); };
+  return [P2.shape.rect(w, h), (P) => { P.fill('#24212c'); P.draw((g) => { g.fillStyle = c; g.globalAlpha = 0.8; word(g); g.globalAlpha = 1; g.strokeStyle = c; g.lineWidth = 0.05; g.strokeRect(-w / 2 + 0.1, 0.1, w - 0.2, h - 0.2); });
+    P.glow((gc) => { gc.fillStyle = gc.strokeStyle = c; word(gc); gc.lineWidth = 0.06; gc.strokeRect(-w / 2 + 0.1, 0.1, w - 0.2, h - 0.2); }); }];
+};
+function tower(x, z, i, neon) {
+  const t = TOWER[i];
+  return keyed(neon ? `tower${i}neon` : `tower${i}`, () => {
+    const node = boxFold({ w: t.w, d: t.d, wallH: t.wallH, roofH: 0.35, overhang: 0.08, paper: H.paper, seed: 1400 + i * 9, print: { pxPerUnit: 22, effects: 1 },
+      paints: { front: towerFront(t.base, t.glass), gable: towerSide(t.base, t.glass), roof: plain('#4a4c55') } });
+    if (neon) { const [pts, paint] = neonArt(i); const m = makeCard(pts, { paint, paper: H.paper, seed: 1500 + i, pxPerUnit: 60, folds: [] }); m.position.set(0, 1.6, 0.14); node.add(m); m.material[0].emissive?.set('#ffffff'); }
+    const h = H.popup(null, null, { node, height: t.wallH, x, z, solid: Math.min(t.w, t.d) * 0.62 });
+    return tag(lightUp(h), 'tower');
+  });
+}
+// docks: a plank deck out over the water on posts, walkable; a superyacht moored at the end
+const DOCK_L = 13, DOCK_W = 2.2;
+const dockPlanks = (P) => { P.gradient('#a8784c', '#7e5636', 0.2); P.felt(0.6); P.draw((g) => { g.fillStyle = 'rgba(60,36,20,0.45)'; for (let y = P.box.y0; y < P.box.y1; y += 0.42) g.fillRect(P.box.x0, y, P.box.w, 0.05); }); P.rim(); };
+function dock(x, z, nx, nz) {
+  return keyed('dock', () => {
+    const node = new H.THREE.Group(), deck = makeCard(P2.shape.rect(DOCK_W, DOCK_L), { paint: dockPlanks, paper: H.paper, seed: 1600, pxPerUnit: 26, folds: [] });
+    deck.rotation.x = -Math.PI / 2; deck.position.set(0, 0.28, 0); node.add(deck);
+    for (const side of [-1, 1]) for (let k = 1; k < 5; k++) { const post = makeCard(P2.shape.rect(0.22, 0.95), { paint: plain('#6b4a2c'), paper: H.paper, seed: 1601, pxPerUnit: 26 }); post.position.set(side * (DOCK_W / 2 - 0.1), -0.5, -k * DOCK_L / 5); node.add(post); }
+    const yaw = Math.atan2(-nx, -nz);   // the deck runs from the beach out to sea
+    const h = H.popup(null, null, { node, height: 1, x, z, yaw, self: true });
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    h.surface = { heightAt: (px, pz) => { const dx = px - x, dz = pz - z, lx = dx * c - dz * s, lz = dx * s + dz * c; return Math.abs(lx) <= DOCK_W / 2 + 0.2 && lz <= 0.6 && lz >= -DOCK_L - 0.4 ? 0.28 : null; } };
+    return tag(h, 'dock');
+  });
+}
+const lightUp = (h) => { h.lit = true; return h; };   // its windows and lamps glow by night (see the night, below)
 const fountain = (x, z) => keyed('fountain', () => tag(H.popup(...memo(ART, 'fountain', FOUNTAIN_ART), { x, z, cross: true, sway: 0.25 }), 'fountain'));
 
 // ---- the finds: every kind of thing (and place) there is to see, shown once each as you come across it -------------
 // first the places (all of them: the convertible), then the little things in them
-const PLACES = { river: 'the river', town: 'a little town', woods: 'the woods', farm: 'the farms', orchard: 'an orchard', meadow: 'a meadow', pond: 'a pond' };
+const PLACES = { river: 'the river', town: 'a little town', woods: 'the woods', farm: 'the farms', orchard: 'an orchard', meadow: 'a meadow', pond: 'a pond', ocean: 'the ocean', city: 'the city' };
 const FINDS = {
   house: 'rowhouses', church: 'a church', barn: 'a red barn', silo: 'a silo', cabin: 'a log cabin', bridge: 'a truss bridge', windmill: 'a windmill',
   ferris: 'a ferris wheel', gazebo: 'a gazebo', fountain: 'a fountain', stall: 'the market', watertower: 'a water tower', scarecrow: 'a scarecrow',
   haystack: 'haystacks', tent: 'a campsite', tree: 'autumn trees', pine: 'pine trees', apple: 'apple trees', hill: 'the hills', mushrooms: 'mushrooms',
-  pumpkin: 'pumpkins', boat: 'a riverboat',
+  pumpkin: 'pumpkins', boat: 'a riverboat', dock: 'a dock', yacht: 'a superyacht', sailboat: 'sailboats', lighthouse: 'a lighthouse', umbrella: 'beach umbrellas',
+  tower: 'skyscrapers', taxi: 'taxis', sedan: 'parked cars', streetlight: 'streetlights',
   sheep: 'sheep', cow: 'cows', deer: 'a deer', fox: 'a fox', rabbit: 'a rabbit', duck: 'ducks', squirrel: 'a squirrel', pigeon: 'pigeons', cat: 'a cat',
 };
 const FIND_OF = { sternwheeler: 'boat', barge: 'boat' };
@@ -535,7 +661,7 @@ const tag = (h, kind) => { const k = FIND_OF[kind] || kind; if (FINDS[k]) h.kind
 const CH = 24;
 const BEHAVIOUR = { squirrel: 'shy', pigeon: 'peck', cat: 'pet', sheep: 'graze', cow: 'graze', deer: 'shy', fox: 'shy', rabbit: 'shy', duck: 'float' };
 const ORDER = ['bush', 'leafpile', 'rock', 'bench', 'bin', 'pumpkin', 'hydrant', 'squirrel', 'pigeon', 'cat'];
-const clear = (x, z, m = 0) => Math.abs(riverD(x, z)) > 4.2 + m && Math.abs(pathD(x, z)) > 1.9 + m && pond(x, z) < POND - 0.3 - m * 0.08;
+const clear = (x, z, m = 0) => Math.abs(riverD(x, z)) > 4.2 + m && Math.abs(pathD(x, z)) > 1.9 + m && pond(x, z) < POND - 0.3 - m * 0.08 && oceanD(x, z) < -7.5 - m;
 // a point on path k (or river k) at `along` units along it: from the unwarped line, then onto the warped one
 const TP = [-NP[1], NP[0]], TR = [-NR[1], NR[0]];
 const onLine = (q, n, t, period, k, along) => {
@@ -560,7 +686,7 @@ function plan(cx, cz) {
   // bridges where a path crosses a river
   const [i0, i1] = lineRange(qR, NR, PR, x0, z0), [k0, k1] = lineRange(qP, NP, PP, x0, z0);
   for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
-    const [x, z] = crossing(i, k); if (!inChunk(x, z)) continue;
+    const [x, z] = crossing(i, k); if (!inChunk(x, z) || oceanD(x, z) > -14) continue;
     const [gx, gz] = grad(qP, x, z), [rx, rz] = grad(qR, x, z), t = gz > 0 ? [gz, -gx] : [-gz, gx];   // the path's direction, toward the camera
     const cross = Math.abs(gx * rz - gz * rx) / Math.hypot(gx, gz) / Math.hypot(rx, rz), span = 2 * 3.9 / Math.max(0.4, cross) + 1.8 <= 11.5 ? 11.5 : 15;
     put(x, z, () => bridgeAt(x, z, Math.atan2(t[0], t[1]), span), 8);
@@ -571,28 +697,65 @@ function plan(cx, cz) {
     for (let m = a0; m < a0 + 8; m++) {
       const [px, pz] = onLine(qP, NP, TP, PP, k, m * 16), [gx, gz] = grad(qP, px, pz), gl = Math.hypot(gx, gz), side = m & 1 ? 1 : -1;
       const x = px + gx / gl * 2.3 * side, z = pz + gz / gl * 2.3 * side;
-      if (!inChunk(x, z) || Math.abs(riverD(x, z)) < 6) continue;
-      put(x, z, () => { const l = small('lamp', 0, { x, z, scale: 1.2 }); H.glowing(l.group); return l; }, 1);
+      if (!inChunk(x, z) || Math.abs(riverD(x, z)) < 6 || oceanD(x, z) > -6 || region(x, z) > CITY - 0.05) continue;
+      put(x, z, () => lightUp(small('lamp', 0, { x, z, scale: 1.2 })), 1);
       if (region(x, z) < TOWN && hashI(k, m, 3) % 3 === 0) { const bx = px - gx / gl * 2.4 * side, bz = pz - gz / gl * 2.4 * side; put(bx, bz, () => small('bench', 0, { x: bx, z: bz, yaw: side > 0 ? 0.5 : -0.5, scale: 1.3 }), 1); }
     }
   }
   // boats drifting on the rivers, one every 60 units or so
   for (let i = i0; i <= i1; i++) for (let m = Math.floor((x0 * TR[0] + z0 * TR[1]) / 60) - 2, e = m + 4; m <= e; m++) {
     if (hashI(i, m, 5) % 2) continue;
-    const [x, z] = onLine(qR, NR, TR, PR, i, m * 60 + 17); if (!inChunk(x, z) || Math.abs(pathD(x, z)) < 12) continue;
+    const [x, z] = onLine(qR, NR, TR, PR, i, m * 60 + 17); if (!inChunk(x, z) || Math.abs(pathD(x, z)) < 12 || oceanD(x, z) > -8) continue;
     const kind = hashI(i, m) % 3 ? 'barge' : 'sternwheeler';
     put(x, z, () => { const b = small(kind, 0, { x: x + 0.4, z, scale: kind === 'barge' ? 1.3 : 1.4, sway: 0.2 }); b.float = true; return b; }, 3);
   }
   // the town: rows of rowhouses along its streets (a row every 7 units, a house every 3.6), a lamp now and then
   for (let rz = Math.ceil(z0 / ROW) * ROW; rz < z0 + CH; rz += ROW) for (let s = Math.ceil(x0 / SLOT); s * SLOT < x0 + CH; s++) {
     const x = s * SLOT + SLOT / 2, z = rz + ((hashI(s, rz, 1) % 100) / 100 - 0.5) * 0.4, reg = region(x, z);
-    if (reg < TOWN + ((hashI(s, rz, 2) % 100) / 100) * 0.08) continue;
+    if (reg < TOWN + ((hashI(s, rz, 2) % 100) / 100) * 0.08 || reg > CITY - 0.04 || oceanD(x, z) > -9) continue;
     if (Math.abs(riverD(x, z - 1.6)) < 6 || Math.abs(pathD(x, z - 1.6)) < 4.2 || Math.abs(pathD(x, z + 1.7)) < 2.6) continue;
     const i = hashI(s, rz, 4) % 8, yaw = -0.04 + ((hashI(s, rz, 6) % 100) / 100) * 0.08;
     if (hashI(s, rz, 9) % 29 === 0) put(x, z, () => building(x, z, 'church', yaw), 2.6);
     else put(x, z, () => house(x, z, i, yaw), 2.6);
     if (hashI(s, rz, 10) % 11 === 0 && clear(x, rz + 2.5, -1)) { const k = hashI(s, rz, 11) % 3; put(x, rz + 2.5, () => small('stall', k, { x, z: rz + 2.5, scale: 1.1 }), 1.5); }
-    if (s % 5 === 0 && clear(x + 1.8, rz + 2.8, -1)) put(x + 1.8, rz + 2.8, () => { const l = small('lamp', 0, { x: x + 1.8, z: rz + 2.8, scale: 1.2 }); H.glowing(l.group); return l; }, 1);
+    if (s % 5 === 0 && clear(x + 1.8, rz + 2.8, -1)) put(x + 1.8, rz + 2.8, () => lightUp(small('lamp', 0, { x: x + 1.8, z: rz + 2.8, scale: 1.2 })), 1);
+  }
+  // the city: towers along both sides of each block (the front row nearer the avenue, some with neon), parked cars and
+  // taxis at the kerb, tall streetlights
+  for (let k = Math.floor(z0 / AVE) - 1; k * AVE < z0 + CH; k++) for (let j = Math.floor(x0 / STREET) - 1; j * STREET < x0 + CH; j++) {
+    const bx = j * STREET, bz = k * AVE;
+    for (const [row, oz] of [[0, 12.4], [1, 6.6]]) for (const ox of [5, 10, 15]) {
+      const h = hashI(j, k, row * 7 + ox), x = bx + ox + ((h % 100) / 100 - 0.5) * 0.4, z = bz + oz;
+      if (!inChunk(x, z) || region(x, z) < CITY + ((h >> 7) % 100) / 100 * 0.05 || oceanD(x, z) > -10 || Math.abs(riverD(x, z)) < 7 || Math.abs(pathD(x, z)) < 4) continue;
+      const i = h % 6, neon = row === 0 && (h >> 3) % 3 === 0;
+      put(x, z, () => tower(x, z, i, neon), 3);
+    }
+    for (let ox = 2.6; ox < STREET - 2; ox += 3.4) {
+      const h = hashI(j, k, ox * 10), x = bx + ox, z = bz + AVE - 2.75;
+      if (!inChunk(x, z) || region(x, z) < CITY || oceanD(x, z) > -8 || Math.abs(riverD(x, z)) < 6 || Math.abs(pathD(x, z)) < 3) continue;
+      if (h % 7 === 0) put(x, z + 1.15, () => lightUp(small('streetlight', 0, { x, z: z + 1.15, yaw: 0, scale: 1.2 })), 1);
+      else if (h % 3 === 0) { const kind = h % 4 === 0 ? 'taxi' : 'sedan', v = (h >> 5) % KINDS[kind]; put(x, z, () => small(kind, v, { x, z, yaw: 0, scale: 1.25 }), 1.5); }
+    }
+  }
+  // the coast: docks every so often (each with a superyacht), a lighthouse now and then, umbrellas on the sand,
+  // sailboats and yachts out on the water
+  for (let gz = Math.floor(z0 / 34) * 34; gz < z0 + CH; gz += 34) for (let gx = Math.floor(x0 / 34) * 34; gx < x0 + CH; gx += 34) {
+    let cx = gx + 17, cz = gz + 17; const h = hashI(gx, gz, 23);
+    if (Math.abs(oceanD(cx, cz)) > 40) continue;
+    for (let it = 0; it < 6; it++) { const [ax, az] = grad(oceanF, cx, cz), g2 = ax * ax + az * az, f = oceanF(cx, cz) - OCEAN; cx -= ax * f / g2; cz -= az * f / g2; }   // onto the shore
+    if (!inChunk(cx, cz) || Math.abs(oceanD(cx, cz)) > 1 || Math.abs(riverD(cx, cz)) < 12 || region(cx, cz) > CITY) continue;
+    const [ax, az] = grad(oceanF, cx, cz), al = Math.hypot(ax, az), nx = ax / al, nz = az / al;   // out to sea
+    if (h % 3 !== 2) {
+      const dx = cx - nx * 2.5, dz = cz - nz * 2.5, yx = cx + nx * (DOCK_L - 4.5) - nz * 2.8, yz = cz + nz * (DOCK_L - 4.5) + nx * 2.8;
+      put(dx, dz, () => dock(dx, dz, nx, nz), 8);
+      put(yx, yz, () => { const y = small('yacht', 0, { x: yx, z: yz, scale: 1.6 }); y.yacht = true; return y; }, 6);
+    } else { const lx = cx - nx * 4, lz = cz - nz * 4; put(lx, lz, () => lightUp(small('lighthouse', 0, { x: lx, z: lz, scale: 1.5 })), 2); }
+  }
+  for (let gz = Math.floor(z0 / 4) * 4; gz < z0 + CH; gz += 4) for (let gx = Math.floor(x0 / 4) * 4; gx < x0 + CH; gx += 4) {
+    const r = P2.rng(hashI(gx, gz, 29)), x = gx + 2 + (r() - 0.5) * 3, z = gz + 2 + (r() - 0.5) * 3, od = oceanD(x, z), roll = r();
+    if (!inChunk(x, z) || od < -6.5 || Math.abs(riverD(x, z)) < 6) continue;
+    if (od < -2 && roll < 0.05 && region(x, z) < CITY) { const v = Math.floor(r() * 2); put(x, z, () => small('umbrella', v, { x, z, yaw: r() - 0.5, scale: 1.3 }), 1); }
+    else if (od > 8 && od < 60 && roll < 0.006) { const v = Math.floor(r() * 2); put(x, z, () => { const b = small('sailboat', v, { x, z, scale: 1.5, sway: 0.3 }); b.float = 0.6; return b; }, 2); }
   }
   // farms: a fence along the far edge of every other field
   for (let pz = Math.floor(z0 / PATCH[1]) * PATCH[1]; pz < z0 + CH; pz += PATCH[1]) for (let px = Math.floor(x0 / PATCH[0]) * PATCH[0]; px < x0 + CH; px += PATCH[0]) {
@@ -678,7 +841,9 @@ async function loadBaked() {
     const base = new URL('./baked/', import.meta.url), man = await (await fetch(new URL('manifest.json', base))).json();
     const tex = await Promise.all(man.atlases.map(async (f) => {
       const img = new Image(); img.src = new URL(f, base).href; window.__stage?.(`decoding ${f}`); await img.decode(); window.__stage?.(`decoded ${f}`);
-      const t = new H.THREE.Texture(img); t.colorSpace = H.THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+      const t = new H.THREE.Texture(img); t.colorSpace = H.THREE.SRGBColorSpace; t.anisotropy = H.paper.map.anisotropy; t.needsUpdate = true;
+      H.renderer.initTexture(t);   // up to the GPU now, not the first time a piece from it comes into view (cards share this upload)
+      return t;
     }));
     BAKE.prints = new Map(Object.entries(man.prints).map(([k, p]) => [k, { tex: tex[p.a], rect: p.r, mean: p.mean, box: p.box, glow: p.g ? { tex: tex[p.g.a], rect: p.g.r } : null }]));
   } catch (e) { console.warn('papercraft: no baked prints, printing at runtime', e); }
@@ -693,7 +858,7 @@ if (BAKING) BAKE.record = (key, p) => BAKED_PRINTS.set(key, p);   // ?bake: ever
 const ground = (() => {
   const { THREE } = H, lin = (hex) => new THREE.Color(hex);
   const u = { gGround: C.ground, gWash: C.wash, gWarm: C.washWarm, gPark: C.park, gWoods: '#a59a68', gTown: '#d8caa4', gStreet: '#e4d2ac', gBank: '#efe3c4', gRiver: C.river,
-    gDeep: C.riverDeep, gFoam: C.foam, gPath: C.path, gPathHi: '#faf0d6', gFringe: '#f7efdc', gWheat: '#d6b866', gCrop: '#a7a468', gSoil: '#a27c55', gHedge: '#7c7744', gPond: '#6f9ea4', gLily: '#7f8a46', gLeafA: C.leafA, gLeafB: C.leafB, gLeafC: C.leafC, gTick: '#7c7a48' };
+    gDeep: C.riverDeep, gFoam: C.foam, gPath: C.path, gPathHi: '#faf0d6', gFringe: '#f7efdc', gWheat: '#d6b866', gCrop: '#a7a468', gSoil: '#a27c55', gHedge: '#7c7744', gPond: '#6f9ea4', gLily: '#7f8a46', gSand: '#e8d3a2', gShallow: '#7fb8ad', gSea: '#3f7f93', gDeepSea: '#2a5872', gConcrete: '#bfb7a9', gAsphalt: '#5e5a57', gLane: '#e8c34a', gStripe: '#f1eadb', gLeafA: C.leafA, gLeafB: C.leafB, gLeafC: C.leafC, gTick: '#7c7a48' };
   const uniforms = Object.fromEntries(Object.entries(u).map(([k, v]) => [k, { value: lin(v) }]));
   const m = paperMaterial({ map: H.paper.map }), paper = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
@@ -712,7 +877,13 @@ const ground = (() => {
 // A piece is built when it comes near (nearest first, a few ms a frame), folds up when the hero or the car comes within
 // reach and back down when they have gone, is hidden while out of view (nothing to draw or shadow), and is dropped
 // with its chunk when the walk has left it behind. Everything it was stamped from stays cached.
-const live = new Map(), spins = new Set();   // top-level hinge -> { kids, dx, dz, r, up, chunk }
+const live = new Map(), spins = new Set();
+// night: every lit print (windows, lanterns, neon) is one shared material per key; light() registers it at tonight's glow
+const GLOWS = new Map();   // material -> its setGlow
+const NIGHT = { k: 0, to: 0 };
+const glowNow = () => 0.35 + NIGHT.k * 1.35;
+function light(group) { group.traverse((o) => { const m = Array.isArray(o.material) ? o.material[0] : null; if (m?.emissiveMap && o.userData.setGlow && !GLOWS.has(m)) { GLOWS.set(m, o.userData.setGlow); o.userData.setGlow(glowNow()); } }); }
+   // top-level hinge -> { kids, dx, dz, r, up, chunk }
 const byGroup = new Map(), chunks = new Map();
 let life = null;
 function adopt(h, chunk) {
@@ -726,6 +897,9 @@ function adopt(h, chunk) {
   if (h.spin) spins.add(h);
   if (h.behaviour && life) chunk.critters.push(life.critter(h.group, { behaviour: h.behaviour, hero: H.hero.group.position, walk: H.walk, roam: 1.2 }));
   if (h.deck) { H.walk.add(h.deck); chunk.surfaces.push(h.deck); }
+  if (h.surface) { H.walk.add(h.surface); chunk.surfaces.push(h.surface); }
+  if (h.float || h.yacht) { const t = live.get(h); if (t && H.hero) { t.up = true; t.always = true; } }   // boats stand on the water (never lie flat on it)
+  if (h.lit) light(h.group);
 }
 function buildPiece(chunk, e) {
   e.built = true;
@@ -761,7 +935,7 @@ const doll = keyed('hero', () => student());
 const hero = keyed('hero-hinge', () => H.popup(null, null, { node: doll, height: 3.1, x: HERO_AT[0], z: HERO_AT[1], sway: 0.2, scale: 1.25 }));
 H.setHero(hero, { stride: doll.userData.stride });
 CAR.h = keyed('car', () => tag(H.popup(...memo(ART, 'car', CAR_ART), { x: HERO_AT[0], z: HERO_AT[1] - 20, scale: 1.25 }), 'car'));
-H.walk.block((x, z) => Math.abs(riverD(x, z)) < 3.2 || pond(x, z) > POND + 0.02);   // the water (a bridge deck is a surface over it)
+H.walk.block((x, z) => Math.abs(riverD(x, z)) < 3.2 || pond(x, z) > POND + 0.02 || oceanD(x, z) > -0.4);   // the water (a bridge deck is a surface over it)
 // your car: a little blue one to start with (like the one on the path), the red convertible (faster) once you have
 // found all the places
 const RIDE = { blue: keyed('car', () => H.popup(...memo(ART, 'car', CAR_ART), { x: HERO_AT[0], z: HERO_AT[1] + 400, scale: 1.25 })),
@@ -835,15 +1009,64 @@ const ui = (() => {
 })();
 // something popped up beside the hero: its place, and (once the places are done) the thing itself
 function popped(h, x, z) {
-  const place = h.deck || h.kind === 'boat' || Math.abs(riverD(x, z)) < 7 ? 'river' : pond(x, z) > POND - 0.5 ? 'pond' : zone(x, z);
+  const place = oceanD(x, z) > -8.5 ? 'ocean' : h.deck || h.kind === 'boat' || Math.abs(riverD(x, z)) < 7 ? 'river' : pond(x, z) > POND - 0.5 ? 'pond' : zone(x, z);
   if (!GOT.places.has(place)) {
     GOT.places.add(place); store('papercraft.places', [...GOT.places]); ui.stamp(place);
-    if (GOT.places.size >= NPLACES && !unlocked) { unlocked = true; upgrade(); ui.complete(); ui.news('all seven! a red convertible, and faster', 5200); }
+    if (GOT.places.size >= NPLACES && !unlocked) { unlocked = true; upgrade(); ui.complete(); ui.news('every place! a red convertible, and faster', 5200); }
     else ui.news(PLACES[place]);
   } else if (unlocked && h.kind && !GOT.things.has(h.kind)) {
     GOT.things.add(h.kind); store('papercraft.things', [...GOT.things]); ui.news(`${FINDS[h.kind]} · ${GOT.places.size + GOT.things.size} of ${NALL}`, 2600);
   }
   ui.paint();
+}
+// ---- night: N (or the moon button) turns the evening on and off. The harness's night light and lens; every lit print
+// (windows, lanterns, neon) is one shared material per key, set from here
+const moon = document.createElement('button'); moon.className = 'moon'; moon.setAttribute('aria-label', 'Day or night');
+moon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="m" d="M15.5 3.5a8.5 8.5 0 1 0 5 15.2A9 9 0 0 1 15.5 3.5z"/><g class="s"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></g></svg>';
+document.body.appendChild(moon);
+const toggleNight = () => { NIGHT.to = NIGHT.to ? 0 : 1; document.body.classList.toggle('night', !!NIGHT.to); };
+moon.addEventListener('click', toggleNight);
+addEventListener('keydown', (e) => { if (e.key === 'n' || e.key === 'N') toggleNight(); });
+H.onStep((t, dt) => {
+  if (NIGHT.k === NIGHT.to) return;
+  NIGHT.k = NIGHT.to > NIGHT.k ? Math.min(1, NIGHT.k + dt / 2.5) : Math.max(0, NIGHT.k - dt / 2.5);
+  H.mixMood('day', 'night', NIGHT.k * NIGHT.k * (3 - 2 * NIGHT.k));
+  const g = glowNow(); for (const fn of GLOWS.values()) fn(g);
+});
+// ---- the superyacht: walk up to one at a dock and press C to take her out; C again near any shore to step off
+const SEA = { h: keyed('yacht0', () => H.popup(...SMALL_ART('yacht', 0), { x: HERO_AT[0], z: HERO_AT[1] + 400, scale: 1.6 })), on: false, home: null,
+  pos: new H.THREE.Vector3(), heading: 0, speed: 0, yaw: 0, flip: 0 };
+SEA.h.group.visible = false;
+const yachtNear = () => { const hp = H.hero.group.position; let best = null, bd = 10.5; for (const [h] of live) if (h.yacht && h.group.visible) { const d = Math.hypot(h.group.position.x - hp.x, h.group.position.z - hp.z); if (d < bd) { bd = d; best = h; } } return best; };
+function board(y) {
+  SEA.on = true; SEA.home = y; SEA.speed = 0; SEA.flip = 0; SEA.pos.copy(y.group.position); SEA.heading = Math.atan2(-FACING.x, -FACING.z);
+  y.group.visible = false; SEA.h.group.visible = true; SEA.h.group.position.copy(SEA.pos); H.fold(SEA.h, true, 0);
+  H.flags.WALK = false; H.hero.group.visible = false; ui.news('the superyacht · C near a shore to step off', 3200);
+}
+function disembark() {
+  const p = SEA.pos, [ax, az] = grad(oceanF, p.x, p.z), al = Math.hypot(ax, az), od = oceanD(p.x, p.z);
+  let tx = p.x - ax / al * (od + 2.5), tz = p.z - az / al * (od + 2.5);
+  for (let k = 0; k < 8 && H.walk.why(tx, tz); k++) { tx -= ax / al * 1.5; tz -= az / al * 1.5; }
+  if (od > 14 || H.walk.why(tx, tz)) { ui.news('too far out · steer to a shore to step off', 2400); return; }
+  SEA.on = false; SEA.h.group.visible = false; H.fold(SEA.h, false, 0); if (SEA.home) SEA.home.group.visible = true;
+  const hp = window.__papercraft.heroPos; hp.set(tx, 0, tz); H.hero.group.position.copy(hp); H.flags.WALK = true; H.hero.group.visible = true;
+}
+function sail(dt) {
+  if (!SEA.on) return;
+  const k = (a, b) => held.has(a) || held.has(b);
+  let go = k('arrowup', 'w') ? 1 : 0, back = k('arrowdown', 's') ? 1 : 0, steer = (k('arrowleft', 'a') ? 1 : 0) - (k('arrowright', 'd') ? 1 : 0);
+  const J = window.__joy, jl = J && J.on ? Math.hypot(J.x, J.y) : 0;
+  if (jl > 0.18) { const want = Math.atan2(-J.x, -J.y), dh = Math.atan2(Math.sin(want - SEA.heading), Math.cos(want - SEA.heading)); SEA.heading += Math.max(-1.6 * dt, Math.min(1.6 * dt, dh)); go = Math.min(1, jl); back = 0; steer = 0; }
+  SEA.speed += (go * 6 - back * 5) * dt; SEA.speed *= Math.exp(-dt * (go || back ? 0.25 : 0.6)); SEA.speed = Math.max(-3, Math.min(13, SEA.speed));
+  SEA.heading += steer * dt * 1.5 * Math.max(-1, Math.min(1, SEA.speed / 4));
+  const fx = -Math.sin(SEA.heading), fz = -Math.cos(SEA.heading), nx = SEA.pos.x + fx * SEA.speed * dt, nz = SEA.pos.z + fz * SEA.speed * dt;
+  if (oceanD(nx, nz) > 3) { SEA.pos.x = nx; SEA.pos.z = nz; } else SEA.speed *= 0.3;   // she only floats on the sea
+  const g = SEA.h.group; g.position.set(SEA.pos.x, 0.05 + Math.sin(performance.now() / 700) * 0.06, SEA.pos.z);
+  let yaw = Math.atan2(-fz, fx), flip = 1; if (Math.cos(yaw) < 0) { yaw += Math.PI; flip = -1; } yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  yaw = Math.max(-0.96, Math.min(0.96, yaw));   // a big boat never goes edge-on: at most 55 deg off the camera
+  if (flip !== SEA.flip) { SEA.flip = flip; SEA.yaw = yaw; } else SEA.yaw += (yaw - SEA.yaw) * Math.min(1, dt * 5);
+  g.rotation.y = SEA.yaw; g.rotation.z = Math.sin(performance.now() / 900) * 0.02; const card = SEA.h.pivot.children[0]; card.scale.x = Math.abs(card.scale.x) * flip;
+  const hp = window.__papercraft.heroPos; hp.set(SEA.pos.x, 0, SEA.pos.z); H.hero.group.position.copy(hp);
 }
 // the way the hero last walked (the car starts out facing it)
 const FACING = { x: 0, z: -1, px: HERO_AT[0], pz: HERO_AT[1] };
@@ -866,6 +1089,8 @@ const held = new Set();
 addEventListener('keydown', (e) => {
   held.add(e.key.toLowerCase());
   if (e.key.toLowerCase() !== 'c') return;
+  if (SEA.on) { disembark(); return; }
+  if (!RIDE.on) { const y = yachtNear(); if (y) { board(y); return; } }
   const hp = window.__papercraft.heroPos;
   if (!RIDE.on) {
     RIDE.on = true; RIDE.speed = 0; RIDE.pos.copy(hp); RIDE.heading = Math.atan2(-FACING.x, -FACING.z); RIDE.flip = 0;   // the way he was walking
@@ -939,6 +1164,9 @@ function driveStep(dt) {
   const near = [];
   const set = (h, t, up, delay) => { t.up = up; if (up) h.group.visible = true; H.fold(h, up, delay); t.kids.forEach((k, i) => H.fold(k, up, delay + (up ? 0.25 : 0) + i * 0.05)); };
   const look = () => {
+    { const d = document.getElementById('drive-hint'), y = !SEA.on && !RIDE.on && yachtNear(), car = document.getElementById('carbtn');
+      d?.classList.toggle('near', !!y || SEA.on); if (d) d.querySelector('.label').textContent = SEA.on ? 'step off (near a shore)' : y ? 'board the yacht' : unlocked ? 'hop in the convertible' : 'hop in the car';
+      if (car) { car.classList.toggle('near', !!y || SEA.on); car.querySelector('.label').textContent = SEA.on ? 'land' : y ? 'yacht' : car.classList.contains('in') ? 'walk' : 'car'; } }
     const T = H.target;
     stream(T.x, T.z);
     want = [];
@@ -955,7 +1183,7 @@ function driveStep(dt) {
     keys.style.left = `${(r.left + (above.x + 1) / 2 * r.width).toFixed(1)}px`; keys.style.top = `${(r.top + (1 - above.y) / 2 * r.height).toFixed(1)}px`;
   });
   H.onStep((time, dt) => {
-    driveStep(dt);
+    driveStep(dt); sail(dt);
     if ((scan -= dt) <= 0) { scan = 0.25; look(); }
     for (const t0 = performance.now(); want.length && performance.now() - t0 < BUDGET;) { const [c, e] = want.shift(); if (!e.built && chunks.has(c.key)) buildPiece(c, e); }
     // the car: along its path at a gentle pace, a pause at each end, waiting when the hero is in its way
@@ -978,6 +1206,11 @@ function driveStep(dt) {
     near.length = 0; near.push(hp, CAR.h.group.position);
     for (const [h, t] of live) {
       const x = h.group.position.x + t.dx, z = h.group.position.z + t.dz;
+      if (t.always) {   // a boat: up from the start; a find once he is near it
+        if (!t.raised) { t.raised = true; H.fold(h, true, 0.1); }
+        if (!t.seen && Math.hypot(hp.x - x, hp.z - z) < REACH + 2) { t.seen = true; popped(h, x, z); }
+        continue;
+      }
       let d = Infinity; for (const p of near) d = Math.min(d, Math.hypot(p.x - x, p.z - z) - t.r * 0.6);
       if (!t.up && d < REACH) { set(h, t, true, Math.max(0, d) * 0.035); if (Math.hypot(hp.x - x, hp.z - z) - t.r * 0.6 < REACH) popped(h, x, z); }
       else if (t.up && d > LETGO) set(h, t, false, 0);
@@ -1002,7 +1235,7 @@ function driveStep(dt) {
   });
 }
 window.__stage?.('set up');
-window.__world = { zone, pond, region, riverD, pathD, POND, live };   // for poking at the map from the console
+window.__world = { zone, pond, region, riverD, pathD, oceanD, POND, CITY, live, SEA };   // for poking at the map from the console
 requestAnimationFrame(() => requestAnimationFrame(() => { window.__ready = true; parent.postMessage({ papercraft: 'ready' }, '*'); }));
 // the page around the world (bryan-yung.com/play) holds the clock while the town is out of sight
 addEventListener('message', (e) => { if (e.source === parent && e.data?.papercraft === 'run') { if (e.data.run) window.__papercraft.resume(); else window.__papercraft.step(0); } });
@@ -1021,6 +1254,8 @@ async function bakeAll() {
   for (let i = 0; i < 3; i++) made.push(apple(0, 0, i));
   for (const b of Object.keys(BUILDINGS)) made.push(building(0, 0, b));
   made.push(windmill(0, 0), ferris(0, 0));
+  for (let i = 0; i < 6; i++) made.push(tower(0, 0, i, false), tower(0, 0, i, true));
+  made.push(dock(0, 0, 0, -1));
   for (const h of made) { h.group.removeFromParent(); H.hinges.splice(H.hinges.indexOf(h), 1); }
   H.walk.solids.length = ns;
   // pack: tallest first along shelves of 2048 x 2048 sheets, 4 px apart
