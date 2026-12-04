@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { LockKeyhole, LogOut, ArrowUp, RotateCcw, Workflow } from 'lucide-react';
+import { LockKeyhole, LogOut, ArrowUp, RotateCcw, Workflow, Waypoints } from 'lucide-react';
 import { GlassButton, GlassCard } from '@zakisheriff/liquid-glass';
 import '@zakisheriff/liquid-glass/styles.css';
 import './minion.css';
@@ -149,6 +149,7 @@ export default function Chat() {
   return <main data-theme="light" className="minion-shell">
     <GlassCard className="minion-toolbar-surface" padding="0" radius="24px" intensity={3}><header className="minion-header"><div className="minion-wordmark"><span className="minion-mark">m</span>minion</div>
       <div className="minion-connection" role="status"><span className={connected ? 'online' : ''} />{connected ? 'Connected' : 'Reconnecting…'}</div>
+      <a href="/minion" className="minion-debug-toggle" title="Map" aria-label="Map"><Waypoints size={18} /></a>
       <GlassButton size="sm" variant="tinted" className={`minion-debug-toggle ${activityOpen ? 'selected' : ''}`} onClick={() => setActivityOpen(!activityOpen)} aria-pressed={activityOpen} title="Live activity" aria-label="Activity" icon={<Workflow size={18} />}><span>Activity</span></GlassButton>
       <GlassButton size="sm" variant="clear" className="minion-logout" onClick={logout} aria-label="Sign out" title="Sign out" icon={<LogOut size={17} />} />
     </header></GlassCard>

@@ -6,7 +6,7 @@ const privateHeaders = { 'Cache-Control': 'no-store, private', 'X-Content-Type-O
 
 async function proxy(request: NextRequest, { params }: { params: { action: string } }) {
   const action = params.action;
-  if (!['login', 'logout', 'messages', 'activity'].includes(action) || (request.method === 'GET' && !['messages', 'activity'].includes(action))) {
+  if (!['login', 'logout', 'messages', 'activity', 'overview'].includes(action) || (request.method === 'GET' && !['messages', 'activity', 'overview'].includes(action))) {
     return NextResponse.json({ error: 'Not found.' }, { status: 404, headers: privateHeaders });
   }
   if (request.method === 'POST' && !['https://bryan-yung.com', 'https://www.bryan-yung.com',
