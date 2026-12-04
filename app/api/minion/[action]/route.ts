@@ -20,6 +20,7 @@ async function proxy(request: NextRequest, { params }: { params: { action: strin
     }
     const url = new URL(`/dashboard/${action}`, backend);
     if (action === 'activity') url.searchParams.set('job', request.nextUrl.searchParams.get('job') || '');
+    if (action === 'overview' && request.nextUrl.searchParams.get('goal')) url.searchParams.set('goal', request.nextUrl.searchParams.get('goal')!);
     if (action === 'messages') url.searchParams.set('after', request.nextUrl.searchParams.get('after') || '0');
     const session = request.cookies.get('minion_session')?.value;
     const response = await fetch(url, {

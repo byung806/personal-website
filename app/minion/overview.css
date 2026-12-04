@@ -54,3 +54,51 @@
 @keyframes ov-gulp{0%{transform:scale(1)}35%{transform:scale(1.22)}100%{transform:scale(1)}}
 @keyframes ov-pop{from{opacity:0;transform:translate(-50%,-92%)}}
 @media(prefers-reduced-motion:reduce){.ov-edge.on,.ov-ring,.ov-node.on .ov-halo,.ov-mark>i.live{animation:none}}
+
+/* Message bubbles carry their exact text and destination along the route. */
+.ov-bubbles{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.ov-bubble{position:absolute;left:0;top:0;max-width:240px;pointer-events:auto;cursor:pointer;will-change:transform;animation:ov-in .35s ease-out}
+.ov-bubble p{margin:0;padding:7px 11px;border-radius:15px;background:#007aff;color:#fff;font-size:12.5px;line-height:1.3;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;box-shadow:0 6px 16px #007aff33;overflow-wrap:anywhere}
+.ov-bubble.out p{background:#e9e9eb;color:#1c1c1e;box-shadow:0 6px 16px #25335418}
+.ov-bubble span{display:block;margin-top:4px;font-size:11px;font-weight:600;color:#007aff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.ov-bubble.out span{color:#34a853}
+.ov-bubble:hover p{filter:brightness(1.06)}
+.ov-bubble.gone{transition:opacity .4s,scale .4s;opacity:0;scale:.4}
+.ov-route{fill:none;stroke:#007aff;stroke-width:1.4;stroke-dasharray:3 6;opacity:.35}.ov-route.out{stroke:#34c759}
+.ov-aim{fill:none;stroke:#007aff;stroke-width:2;opacity:0;transition:opacity .3s}
+.ov-goal.target .ov-aim{opacity:.6;animation:ov-breathe 1.2s infinite}.ov-goal.target text{fill:#007aff;font-weight:600}
+.ov-node,.ov-goal{cursor:pointer;outline:none}.ov-node:hover .ov-box{stroke:#9cc6ff}
+.ov-node.picked .ov-box{stroke:#007aff;stroke-width:2}.ov-goal.picked .ov-aim{opacity:.8}
+
+.ov-drawer,.ov-trace{position:fixed;top:70px;right:14px;bottom:14px;width:390px;max-width:calc(100vw - 28px);z-index:5;animation:ov-slide .22s ease-out}
+.ov-drawer{background:#fff;border:1px solid #e3e7ee;border-radius:22px;box-shadow:0 18px 48px #25335422;display:flex;flex-direction:column;overflow:hidden}
+.ov-trace{width:450px}.ov-trace .minion-activity{width:100%;max-width:none;height:100%;margin:0}
+.ov-drawer>header{display:flex;padding:12px 12px 0}.ov-drawer>header button{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;color:#7d8895}
+.ov-drawer>header button:hover{background:#f2f4f7}.ov-close{margin-left:auto}
+.ov-detail{padding:4px 20px 20px;overflow:auto;flex:1}
+.ov-detail h2{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;margin:0 0 4px;color:#1f2630}
+.ov-detail h2 svg{color:#007aff}.ov-goal-title{line-height:1.3}
+.ov-detail h3{font-size:12px;font-weight:600;color:#8a94a1;text-transform:uppercase;letter-spacing:.04em;margin:20px 0 8px}
+.ov-detail time{display:flex;align-items:center;gap:6px;font-size:12px;color:#8a94a1}
+.ov-detail dl{display:grid;grid-template-columns:60px 1fr;gap:8px 12px;font-size:13px;margin:16px 0}.ov-detail dt{color:#8a94a1}.ov-detail dd{margin:0}
+.ov-msg-full{margin-top:14px;padding:11px 14px;border-radius:18px;font-size:14.5px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;background:#007aff;color:#fff}
+.ov-msg-full.out{background:#e9e9eb;color:#1c1c1e}
+.ov-chip{padding:3px 9px;border-radius:99px;background:#eef5ff;color:#007aff;font-size:12.5px;text-align:left}
+.ov-muted,.ov-empty{color:#9aa4b0;font-size:13px}.ov-empty{margin:18px 0}
+.ov-primary{display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:12px;background:#007aff;color:#fff;font-size:13.5px;font-weight:500}
+.ov-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.ov-list li{display:grid;grid-template-columns:12px 1fr;column-gap:9px;align-items:center;padding:8px 8px;border-radius:10px;font-size:13px}
+.ov-list li b{font-weight:500;color:#2b3340;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ov-list li small{grid-column:2;color:#97a1ad;font-size:11.5px}
+.ov-list li.link{cursor:pointer}.ov-list li.link:hover{background:#f4f7fb}
+.ov-state{width:8px;height:8px;border-radius:50%;background:#c9d1db}.ov-state.running,.ov-state.active,.ov-state.open{background:#007aff}
+.ov-state.queued,.ov-state.waiting{background:#e5b062}.ov-state.done,.ov-state.completed{background:#7fae94}.ov-state.failed,.ov-state.blocked{background:#e2765f}
+.ov-failed{color:#e2765f}
+.ov-msgs{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ov-msgs li{max-width:86%;cursor:pointer}.ov-msgs li.in{align-self:flex-end;text-align:right}
+.ov-msgs li p{margin:0;padding:8px 12px;border-radius:16px;font-size:13.5px;line-height:1.35;text-align:left;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.ov-msgs li.in p{background:#007aff;color:#fff}.ov-msgs li.out p{background:#e9e9eb;color:#1c1c1e}
+.ov-msgs li small{display:block;margin-top:3px;font-size:11px;color:#9aa4b0;padding:0 4px}.ov-msgs li:hover p{filter:brightness(1.05)}
+@keyframes ov-in{from{opacity:0}}
+@keyframes ov-slide{from{opacity:0;transform:translateX(16px)}}
+@media(max-width:760px){.ov-drawer,.ov-trace{top:auto;left:8px;right:8px;bottom:8px;width:auto;height:72vh}}
