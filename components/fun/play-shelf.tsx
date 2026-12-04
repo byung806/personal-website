@@ -3,20 +3,20 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
-import { ChristmasIcon, GuestbookIcon, LaunchpadIcon, LettersIcon, PaperTownIcon, type IconProps } from '@/components/fun/play-icons';
+import { ChristmasIcon, PomodoroIcon, GuestbookIcon, LaunchpadIcon, LettersIcon, PaperTownIcon, type IconProps } from '@/components/fun/play-icons';
 
-const NAMES = ['letters', 'christmas', 'guestbook', 'rockets', 'paper town'] as const;
+const NAMES = ['letters', 'christmas', 'guestbook', 'rockets', 'paper town', 'pomodoro'] as const;
 // Each experiment lives at /play/<slug>; IDS are the old #hashes, still honoured.
-const SLUGS = ['letters', 'tree', 'guestbook', 'rockets', 'town'] as const;
-const IDS = ['letters', 'christmas', 'wall', 'launchpad', 'papercraft'] as const;
-const ICONS: ComponentType<IconProps>[] = [LettersIcon, ChristmasIcon, GuestbookIcon, LaunchpadIcon, PaperTownIcon];
+const SLUGS = ['letters', 'tree', 'guestbook', 'rockets', 'town', 'pomodoro'] as const;
+const IDS = ['letters', 'christmas', 'wall', 'launchpad', 'papercraft', 'pomodoro'] as const;
+const ICONS: ComponentType<IconProps>[] = [LettersIcon, ChristmasIcon, GuestbookIcon, LaunchpadIcon, PaperTownIcon, PomodoroIcon];
 const ROCKETS = IDS.indexOf('launchpad');
 // The colour the opening circle floods the screen with: each experiment's own background.
-const FLOOD = ['#ffffff', '#070b12', '#ffffff', '#0c0f24', '#cbbd96'];
+const FLOOD = ['#ffffff', '#070b12', '#ffffff', '#0c0f24', '#cbbd96', '#0c0505'];
 // The room behind the shelf takes on the centred tile's colour.
-const TINT = ['#b88f6b', '#2f5a48', '#d07a5e', '#5b4a8c', '#a89160'];
+const TINT = ['#b88f6b', '#2f5a48', '#d07a5e', '#5b4a8c', '#a89160', '#7a3029'];
 // Tiles off to the side lie scattered like stickers.
-const SCATTER = [5, -4, 6, -6, 4];
+const SCATTER = [5, -4, 6, -6, 4, -5];
 // The chosen tile's marker: a chunky six-armed asterisk with rounded ends (the others are plain dots).
 const ASTERISK = [0, 60, 120].map((deg) => {
   const r = (deg * Math.PI) / 180, x = Math.sin(r) * 8, y = Math.cos(r) * 8;

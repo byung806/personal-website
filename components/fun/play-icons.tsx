@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useAnimationFrame, useTransform, type MotionValue } from 'framer-motion';
 import type * as React from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import GlassText from '@/components/fun/glass-text';
 
 /**
  * The /play tiles: one small, living picture per experiment (more than an app icon, far less than the experiment).
@@ -275,4 +276,9 @@ export function PaperTownIcon({ hover: hovering, px, py }: IconProps) {
       </motion.div>
     </div>
   );
+}
+
+// The pomodoro in miniature: the real glass, a "25"; the light follows the pointer, and hover makes the digits hop.
+export function PomodoroIcon({ hover, px, py }: IconProps) {
+  return <GlassText tile text="25" hover={hover} px={px} py={py} />;
 }
