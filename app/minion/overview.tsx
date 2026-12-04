@@ -106,11 +106,11 @@ export default function Overview() {
 
 type Tip = { x: number; y: number; body: React.ReactNode } | null;
 const POS: Record<string, [number, number]> = {
-  texts: [9, 30], watchers: [9, 70], queue: [25, 50], worker: [41, 30], workflows: [41, 70], waiting: [41, 92],
+  texts: [9, 30], watchers: [9, 70], queue: [25, 50], worker: [41, 30], workflows: [41, 70], waiting: [25, 84],
   model: [57, 50], browser: [73, 6], web: [73, 17], google: [73, 28], memory: [73, 39], notion: [73, 61], tasks: [73, 72], goals: [73, 83], reply: [89, 50],
 };
 const EDGES: [string, string, string?][] = [['texts', 'queue'], ['watchers', 'queue'], ['queue', 'worker'], ['queue', 'workflows'], ['worker', 'model'],
-  ['workflows', 'model'], ['workflows', 'waiting', 'dashed'], ...TOOLS.filter(t => t[0] !== 'reply').map(t => ['model', t[0]] as [string, string]), ['model', 'reply']];
+  ['workflows', 'model'], ['waiting', 'queue', 'dashed'], ...TOOLS.filter(t => t[0] !== 'reply').map(t => ['model', t[0]] as [string, string]), ['model', 'reply']];
 
 function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; open: (s: Selection) => void; pulse: Record<string, number> }) {
   const flow = useRef<HTMLDivElement>(null);
@@ -123,8 +123,31 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   const models = snap.calls.filter(c => c.to === 'model');
   const live = new Map(snap.calls.filter(c => c.sight).map(c => [c.sight!, c]));
   // Blocks hold only what is there right now: a text leaves Texts once a worker picks it up.
-  const inbound = snap.messages.filter(m => m.dir === 'in' && (m.state === 'queued' || (!m.state && snap.at - m.at < 60)));
+  const inbound = snap.messages.filter(m => m.dir === 'in');
   const fresh = (s: Sight) => snap.at - s.at < 120;
+  // A block-to-block move is one event: a single dot travels the connecting edge once.
+  const seenItems = useRef<Map<string, Item> | null>(null);
+  const [shots, setShots] = useState<{ id: string; route: string[]; h: number }[]>([]);
+  useEffect(() => {
+    const before = seenItems.current;
+    seenItems.current = new Map(snap.items.map(i => [i.id, i]));
+    if (!before) return;
+    const added: { id: string; route: string[]; h: number }[] = [];
+    for (const i of snap.items) {
+      const was = before.get(i.id), h = hue(i.key);
+      const from = i.kind === 'chat' ? 'texts' : i.kind === 'task_review' ? 'waiting' : 'watchers';
+      const to = traceable(i.kind) ? 'worker' : 'workflows';
+      if (i.kind === 'paused') continue;
+      if (!was && i.state === 'queued') added.push({ id: i.id + 'q', route: [from, 'queue'], h });
+      else if (!was && i.state === 'running') added.push({ id: i.id + 'r', route: [from, 'queue', to], h });
+      else if (was?.state === 'queued' && i.state === 'running') added.push({ id: i.id + 'r', route: ['queue', to], h });
+    }
+    if (!added.length) return;
+    setShots(x => [...x, ...added]);
+    const ids = new Set(added.map(a => a.id));
+    const timer = setTimeout(() => setShots(x => x.filter(a => !ids.has(a.id))), 1600);
+    return () => clearTimeout(timer);
+  }, [snap.items]);
   // New texts fly in from the left to Texts; sent replies leave Reply as a small bubble flying off to the right.
   const sent = useRef<Set<string> | null>(null);
   const [flying, setFlying] = useState<{ id: string; key: string; dir: 'in' | 'out' }[]>([]);
@@ -149,20 +172,21 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   const dot = (key: string, cls: string, onTip: React.ReactNode, onClick: () => void, extra: Record<string, string> = {}, layoutId?: string, uid?: string) =>
     <motion.button key={uid || layoutId || key + cls} layoutId={layoutId} className={`ov-dot ${cls}`} style={tint(key)} {...extra} transition={spring}
       initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0, opacity: 0 }}
-      onMouseEnter={e => show(e, onTip)} onMouseLeave={hide} onClick={e => { e.stopPropagation(); hide(); onClick(); }} />;
+      onMouseEnter={e => show(e, onTip)} onMouseLeave={hide} onFocus={e => show(e as unknown as React.MouseEvent, onTip)} onBlur={hide}
+      aria-label={(extra['aria-label'] as string) || 'Details'} onClick={e => { e.stopPropagation(); hide(); onClick(); }} />;
 
   const latestIn = inbound[inbound.length - 1];
   const nodes: Record<string, { summary?: string; hot?: boolean; dots: React.ReactNode[] }> = {
-    texts: { summary: latestIn?.text, dots: inbound.map(m => dot(m.goal || m.job || m.id, 'msg', <div className="ov-tipcard" style={tint(m.goal || m.job)}>
-      <p className="ov-quote">{m.text || '(attachment)'}</p><small>{ago(m.at)}{m.goal ? ` · → ${goalName(m.goal) || 'goal'}` : ''}</small></div>, () => open({ type: 'msg', msg: m }), {}, m.id)) },
+    // A text becomes a queued job the moment it arrives, so Texts is only the entry point: no dots, just the newest text briefly.
+    texts: { summary: latestIn && snap.at - latestIn.at < 30 ? latestIn.text : undefined, hot: !!latestIn && snap.at - latestIn.at < 30, dots: [] },
     watchers: { summary: flows[0]?.workflow, hot: flows.length > 0, dots: [] },
     queue: { summary: queued.length ? `${queued.length} waiting` : undefined, hot: queued.length > 0,
-      dots: queued.map(i => dot(i.key, 'queued', itemTip(i), () => openItem(i), {}, i.id)) },
+      dots: queued.map(i => dot(i.key, 'queued', itemTip(i), () => openItem(i), { 'aria-label': i.texts?.[0] || i.title || i.kind }, undefined, i.id)) },
     worker: { summary: working[0] ? (working[0].texts?.[0] || working[0].title) : undefined, hot: working.length > 0,
-      dots: working.map(i => dot(i.key, 'running', itemTip(i), () => openItem(i), { 'data-item': i.id }, i.id)) },
+      dots: working.map(i => dot(i.key, 'running', itemTip(i), () => openItem(i), { 'data-item': i.id, 'aria-label': i.texts?.[0] || i.workflow || i.title || i.kind }, undefined, i.id)) },
     workflows: { summary: flows.map(f => f.workflow || f.title).filter(Boolean).join(', '), hot: flows.length > 0,
-      dots: flows.map(i => dot(i.key, 'running', itemTip(i), () => openItem(i), { 'data-item': i.id }, i.id)) },
-    waiting: { summary: paused[0]?.gap, dots: paused.map(i => dot(i.key, 'paused', itemTip(i), () => openItem(i), {}, i.id)) },
+      dots: flows.map(i => dot(i.key, 'running', itemTip(i), () => openItem(i), { 'data-item': i.id, 'aria-label': i.texts?.[0] || i.workflow || i.title || i.kind }, undefined, i.id)) },
+    waiting: { summary: paused[0]?.gap, dots: paused.map(i => dot(i.key, 'paused', itemTip(i), () => openItem(i), { 'aria-label': i.texts?.[0] || i.title || i.kind }, undefined, i.id)) },
     model: { summary: models[0]?.model, hot: models.length > 0, dots: models.map(c => dot(c.key, 'running', <div className="ov-tipcard" style={tint(c.key)}>
       <b>{c.model || 'model'}</b><small>thinking for {ago(c.since)}</small></div>, () => open({ type: 'node', id: 'model' }), { 'data-call': c.job }, undefined, 'call' + c.job)) },
   };
@@ -191,7 +215,7 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
       </LayoutGroup>
       {flying.map(f => <span key={f.id} className={`ov-fly ${f.dir}`} style={{ ...tint(f.key),
         left: f.dir === 'out' ? `${POS.reply[0] + 3}%` : `${POS.texts[0] - 8}%`, top: `${f.dir === 'out' ? POS.reply[1] : POS.texts[1]}%` }} />)}
-      <Edges flow={flow} traffic={traffic(snap)} />
+      <Edges flow={flow} traffic={traffic(snap)} shots={shots} />
     </div>
     <section className="ov-goals" aria-label="Goals">
       <h3><Target size={13} />Goals</h3>
@@ -225,13 +249,15 @@ function traffic(snap: Snapshot) {
 }
 
 /** Flowchart edges between blocks; edges carrying work light up with moving dots in each job's color. */
-function Edges({ flow, traffic }: { flow: React.RefObject<HTMLDivElement>; traffic: Record<string, number[]> }) {
+function Edges({ flow, traffic, shots }: { flow: React.RefObject<HTMLDivElement>; traffic: Record<string, number[]>; shots: { id: string; route: string[]; h: number }[] }) {
   const [paths, setPaths] = useState<{ d: string; key: string; hues: number[]; cls: string }[]>([]);
   useLayoutEffect(() => {
     let frame = 0, last = '';
     const curve = (a: DOMRect, b: DOMRect, base: DOMRect) => {
       const down = b.top > a.bottom + 4 && Math.abs(b.left + b.width / 2 - a.left - a.width / 2) < 60;
       if (down) { const x = a.left + a.width / 2 - base.left; return `M${x},${a.bottom - base.top} L${x},${b.top - base.top}`; }
+      const up = b.bottom < a.top - 4 && Math.abs(b.left + b.width / 2 - a.left - a.width / 2) < 60;
+      if (up) { const x = a.left + a.width / 2 - base.left; return `M${x},${a.top - base.top} L${x},${b.bottom - base.top}`; }
       const x1 = a.right - base.left, y1 = a.top + a.height / 2 - base.top, x2 = b.left - base.left, y2 = b.top + b.height / 2 - base.top;
       const dx = Math.max(24, (x2 - x1) / 2);
       return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
@@ -255,8 +281,16 @@ function Edges({ flow, traffic }: { flow: React.RefObject<HTMLDivElement>; traff
   return <svg className="ov-edges" aria-hidden="true">{[...paths].sort((a, b) => a.hues.length - b.hues.length).map(p => <g key={p.key}>
     <path className={`edge ${p.cls} ${p.hues.length ? 'busy' : ''}`} d={p.d} style={p.hues.length ? { '--h': p.hues[0] } as React.CSSProperties : undefined} />
     {p.hues.map((h, i) => <path key={h} className="flowdots" d={p.d} style={{ '--h': h, '--n': p.hues.length, '--i': i } as React.CSSProperties} />)}
-    {p.key.startsWith('model>') && p.hues.map((h, i) => <path key={'back' + h} className="flowdots back" d={p.d} style={{ '--h': h, '--n': p.hues.length, '--i': i } as React.CSSProperties} />)}
-  </g>)}</svg>;
+    {p.key.startsWith('model>') && p.key !== 'model>reply' && p.hues.map((h, i) => <path key={'back' + h} className="flowdots back" d={p.d} style={{ '--h': h, '--n': p.hues.length, '--i': i } as React.CSSProperties} />)}
+  </g>)}
+    {shots.map(shot => {
+      // Chain the route's edges into one path; the dot passes beneath the blocks between them.
+      const d = shot.route.slice(1).map((b, i) => paths.find(p => p.key === shot.route[i] + '>' + b)?.d).filter(Boolean).join(' ');
+      return d ? <circle key={shot.id} r={4.5} className="shot" style={{ '--h': shot.h } as React.CSSProperties}>
+        <animateMotion dur={`${0.55 * (shot.route.length - 1)}s`} fill="freeze" path={d} begin="indefinite"
+          ref={el => { if (el && !el.dataset.played) { el.dataset.played = '1'; (el as unknown as SVGAnimationElement).beginElement(); } }} />
+      </circle> : null;
+    })}</svg>;
 }
 
 function JobFace({ item, goalName }: { item: Item; goalName: (id: string | null) => string | undefined }) {
