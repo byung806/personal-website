@@ -125,16 +125,15 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   // Blocks hold only what is there right now: a text leaves Texts once a worker picks it up.
   const inbound = snap.messages.filter(m => m.dir === 'in' && (m.state === 'queued' || (!m.state && snap.at - m.at < 60)));
   const fresh = (s: Sight) => snap.at - s.at < 120;
-  // A sent reply leaves the Reply block as a small bubble flying off to the right.
+  // New texts fly in from the left to Texts; sent replies leave Reply as a small bubble flying off to the right.
   const sent = useRef<Set<string> | null>(null);
-  const [flying, setFlying] = useState<{ id: string; key: string }[]>([]);
+  const [flying, setFlying] = useState<{ id: string; key: string; dir: 'in' | 'out' }[]>([]);
   useEffect(() => {
-    const out = snap.messages.filter(m => m.dir === 'out');
-    if (!sent.current) { sent.current = new Set(out.map(m => m.id)); return; }
-    const added = out.filter(m => !sent.current!.has(m.id));
+    if (!sent.current) { sent.current = new Set(snap.messages.map(m => m.id)); return; }
+    const added = snap.messages.filter(m => !sent.current!.has(m.id));
     added.forEach(m => sent.current!.add(m.id));
     if (!added.length) return;
-    setFlying(f => [...f, ...added.map(m => ({ id: m.id, key: m.goal || m.job || m.id }))]);
+    setFlying(f => [...f, ...added.map(m => ({ id: m.id, key: m.goal || m.job || m.id, dir: m.dir }))]);
     const ids = new Set(added.map(m => m.id));
     const timer = setTimeout(() => setFlying(f => f.filter(x => !ids.has(x.id))), 2200);
     return () => clearTimeout(timer);
@@ -190,7 +189,8 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
           </section>;
         })}
       </LayoutGroup>
-      {flying.map(f => <span key={f.id} className="ov-fly" style={{ ...tint(f.key), left: `${POS.reply[0] + 3}%`, top: `${POS.reply[1]}%` }} />)}
+      {flying.map(f => <span key={f.id} className={`ov-fly ${f.dir}`} style={{ ...tint(f.key),
+        left: f.dir === 'out' ? `${POS.reply[0] + 3}%` : `${POS.texts[0] - 8}%`, top: `${f.dir === 'out' ? POS.reply[1] : POS.texts[1]}%` }} />)}
       <Edges flow={flow} traffic={traffic(snap)} />
     </div>
     <section className="ov-goals" aria-label="Goals">
@@ -198,7 +198,7 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
       {snap.goals.filter(g => g.state === 'open').sort((a, b) => b.updated - a.updated).map(g => {
         const busy = g.live || snap.items.some(i => i.goal === g.id && i.state === 'running');
         return <motion.button layout key={g.id + (pulse[g.id] || '')} className={`ov-goal ${busy ? 'live' : ''}`} style={tint(g.id)} aria-label={g.outcome}
-          initial={pulse[g.id] ? { scale: 1.6 } : false} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 12 }}
+          initial={pulse[g.id] ? { scale: 1.2 } : false} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 12 }}
           onClick={() => { hide(); open({ type: 'goal', id: g.id }); }} onMouseEnter={e => show(e, <div className="ov-tipcard" style={tint(g.id)}><b>{g.outcome}</b>
             <small>{busy ? 'being worked on · ' : ''}{g.sources} linked</small></div>)} onMouseLeave={hide} />;
       })}
