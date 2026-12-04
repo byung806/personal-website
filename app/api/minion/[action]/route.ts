@@ -6,7 +6,7 @@ const privateHeaders = { 'Cache-Control': 'no-store, private', 'X-Content-Type-O
 
 async function proxy(request: NextRequest, { params }: { params: { action: string } }) {
   const action = params.action;
-  if (!['login', 'logout', 'messages', 'activity', 'overview'].includes(action) || (request.method === 'GET' && !['messages', 'activity', 'overview'].includes(action))) {
+  if (!['login', 'logout', 'messages', 'activity', 'overview', 'browser-shot'].includes(action) || (request.method === 'GET' && !['messages', 'activity', 'overview', 'browser-shot'].includes(action)) || (request.method === 'POST' && action === 'browser-shot')) {
     return NextResponse.json({ error: 'Not found.' }, { status: 404, headers: privateHeaders });
   }
   if (request.method === 'POST' && !['https://bryan-yung.com', 'https://www.bryan-yung.com',
@@ -21,6 +21,7 @@ async function proxy(request: NextRequest, { params }: { params: { action: strin
     const url = new URL(`/dashboard/${action}`, backend);
     if (action === 'activity') url.searchParams.set('job', request.nextUrl.searchParams.get('job') || '');
     if (action === 'overview' && request.nextUrl.searchParams.get('goal')) url.searchParams.set('goal', request.nextUrl.searchParams.get('goal')!);
+    if (action === 'browser-shot') ['profile', 'tab'].forEach(k => url.searchParams.set(k, request.nextUrl.searchParams.get(k) || ''));
     if (action === 'messages') url.searchParams.set('after', request.nextUrl.searchParams.get('after') || '0');
     const session = request.cookies.get('minion_session')?.value;
     const response = await fetch(url, {
@@ -30,6 +31,9 @@ async function proxy(request: NextRequest, { params }: { params: { action: strin
         'X-Minion-IP': request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown',
         ...(session ? { Cookie: `minion_session=${session}` } : {}) },
     });
+    if (action === 'browser-shot' && response.ok) {
+      return new NextResponse(await response.arrayBuffer(), { status: 200, headers: { ...privateHeaders, 'Content-Type': 'image/png' } });
+    }
     const result = NextResponse.json(await response.json(), { status: response.status, headers: privateHeaders });
     const cookie = response.headers.get('set-cookie');
     if (cookie) result.headers.set('set-cookie', cookie);
