@@ -181,7 +181,7 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
           initial={{ opacity: 0, x: -50, scale: .8 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 40 }} transition={spring}
           onClick={() => open({ type: 'msg', msg: m })}><p>{m.text}</p><small>{ago(m.at)}</small></motion.button>)}</AnimatePresence>
       </div>
-      <Edges flow={flow} calls={snap.calls} />
+      <Edges flow={flow} traffic={traffic(snap)} />
     </div>
     <section className="ov-goals" aria-label="Goals">
       {[...snap.goals].sort((a, b) => Number(a.state !== 'open') - Number(b.state !== 'open') || b.created - a.created).slice(0, 24).map(g =>
@@ -198,9 +198,28 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   </div>;
 }
 
-/** Grey flowchart edges between blocks, plus a colored wire from each working job to the model call or tool it is inside. */
-function Edges({ flow, calls }: { flow: React.RefObject<HTMLDivElement>; calls: Call[] }) {
-  const [paths, setPaths] = useState<{ d: string; h?: number; key: string; cls: string }[]>([]);
+/** Colors traveling each flowchart edge right now: work only ever moves along the edges between blocks. */
+function traffic(snap: Snapshot) {
+  const flows: Record<string, Set<string>> = {};
+  const add = (a: string, b: string, key: string) => (flows[a + '>' + b] ||= new Set()).add(key);
+  const items = new Map(snap.items.map(i => [i.id, i]));
+  for (const i of snap.items) {
+    if (i.state === 'queued') add('texts', 'queue', i.key);
+    else if (i.state === 'running' && traceable(i.kind)) { add('queue', 'worker', i.key); }
+    else if (i.kind === 'workflow') { add('watchers', 'queue', i.key); add('queue', 'workflows', i.key); }
+  }
+  for (const c of snap.calls) {
+    const owner = items.get(callOwner(c.job));
+    const from = c.job.startsWith('reason:') || (owner && !traceable(owner.kind)) ? 'workflows' : 'worker';
+    add(from, 'model', c.key);
+    if (c.to !== 'model') add('model', c.to, c.key);
+  }
+  return Object.fromEntries(Object.entries(flows).map(([k, v]) => [k, Array.from(v).map(hue)]));
+}
+
+/** Flowchart edges between blocks; edges carrying work light up with moving dots in each job's color. */
+function Edges({ flow, traffic }: { flow: React.RefObject<HTMLDivElement>; traffic: Record<string, number[]> }) {
+  const [paths, setPaths] = useState<{ d: string; key: string; hues: number[]; cls: string }[]>([]);
   useLayoutEffect(() => {
     let frame = 0, last = '';
     const curve = (a: DOMRect, b: DOMRect, base: DOMRect) => {
@@ -215,11 +234,8 @@ function Edges({ flow, calls }: { flow: React.RefObject<HTMLDivElement>; calls: 
       if (root) {
         const base = root.getBoundingClientRect();
         const box = (id: string) => root.querySelector(`[data-node="${id}"]`)?.getBoundingClientRect();
-        const next: { d: string; h?: number; key: string; cls: string }[] = EDGES.flatMap(([a, b, cls]) => { const ra = box(a), rb = box(b); return ra && rb ? [{ d: curve(ra, rb, base), key: a + b, cls: 'edge ' + (cls || '') }] : []; });
-        for (const c of calls) {
-          const from = root.querySelector(`[data-item="${CSS.escape(callOwner(c.job))}"]`), to = root.querySelector(`[data-call="${CSS.escape(c.job)}"]`);
-          if (from && to) next.push({ d: curve(from.getBoundingClientRect(), to.getBoundingClientRect(), base), h: hue(c.key), key: c.job + c.to, cls: 'wire' });
-        }
+        const next = EDGES.flatMap(([a, b, cls]) => { const ra = box(a), rb = box(b);
+          return ra && rb ? [{ d: curve(ra, rb, base), key: a + '>' + b, hues: traffic[a + '>' + b] || [], cls: cls || '' }] : []; });
         const signature = JSON.stringify(next);
         if (signature !== last) { last = signature; setPaths(next); }
       }
@@ -227,9 +243,12 @@ function Edges({ flow, calls }: { flow: React.RefObject<HTMLDivElement>; calls: 
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [flow, calls]);
-  return <svg className="ov-edges" aria-hidden="true">{paths.map(p => <path key={p.key} className={p.cls} d={p.d}
-    style={p.h != null ? { '--h': p.h } as React.CSSProperties : undefined} />)}</svg>;
+  }, [flow, traffic]);
+  // Busy edges sit on top; each color is a stream of dots, phase-shifted so several jobs interleave on one edge.
+  return <svg className="ov-edges" aria-hidden="true">{[...paths].sort((a, b) => a.hues.length - b.hues.length).map(p => <g key={p.key}>
+    <path className={`edge ${p.cls} ${p.hues.length ? 'busy' : ''}`} d={p.d} style={p.hues.length ? { '--h': p.hues[0] } as React.CSSProperties : undefined} />
+    {p.hues.map((h, i) => <path key={h} className="flowdots" d={p.d} style={{ '--h': h, '--n': p.hues.length, '--i': i } as React.CSSProperties} />)}
+  </g>)}</svg>;
 }
 
 function JobFace({ item, goalName }: { item: Item; goalName: (id: string | null) => string | undefined }) {

@@ -55,7 +55,7 @@
 @keyframes ov-breathe{50%{opacity:.45}}
 @keyframes ov-ping{0%{box-shadow:0 0 0 0 hsl(var(--h,212) 80% 55% / .45)}100%{box-shadow:0 0 0 9px hsl(var(--h,212) 80% 55% / 0)}}
 @keyframes ov-work{50%{box-shadow:0 0 0 3px hsl(var(--h) 80% 60% / .18),0 3px 10px #25335410}}
-@media(prefers-reduced-motion:reduce){.ov-wires path,.ov-job.running,.ov-sight.live,.ov-think,.ov-goal.live .ov-orb,.ov-mark>i.live{animation:none}}
+@media(prefers-reduced-motion:reduce){.ov-edges .flowdots,.ov-job.running,.ov-sight.live,.ov-think,.ov-goal.live .ov-orb,.ov-mark>i.live{animation:none}}
 
 /* Drawer */
 .ov-detail{padding:4px 20px 20px;overflow:auto;flex:1}
@@ -110,8 +110,10 @@
 
 .ov-edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:1}
 .ov-edges .edge{fill:none;stroke:#d9dfe7;stroke-width:1.5}.ov-edges .edge.dashed{stroke-dasharray:3 5}
-.ov-edges .wire{fill:none;stroke:hsl(var(--h) 75% 55%);stroke-width:2;stroke-dasharray:6 6;opacity:.85;animation:ov-flow .8s linear infinite;
-  filter:drop-shadow(0 0 3px hsl(var(--h) 80% 60% / .5))}
+.ov-edges .edge.busy{stroke:hsl(var(--h) 70% 72%);stroke-width:2;stroke-dasharray:none}
+.ov-edges .flowdots{fill:none;stroke:hsl(var(--h) 78% 52%);stroke-width:5;stroke-linecap:round;stroke-dasharray:0 calc(18px * var(--n));
+  stroke-dashoffset:calc(-18px * var(--i));animation:ov-dots calc(.9s * var(--n)) linear infinite;filter:drop-shadow(0 0 3px hsl(var(--h) 80% 60% / .55))}
+@keyframes ov-dots{to{stroke-dashoffset:calc(-18px * var(--i) - 18px * var(--n))}}
 
 .ov-outbox{position:absolute;transform:translateY(-50%);z-index:2;display:flex;flex-direction:column;gap:7px;width:16%;max-width:240px}
 .ov-out{display:block;text-align:left;padding:0;background:none;font:inherit;cursor:pointer;align-self:flex-start;max-width:100%}
