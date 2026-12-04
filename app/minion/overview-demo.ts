@@ -30,7 +30,7 @@ export function demoSnapshot(): Snapshot {
     s.messages.push({ id: 'm' + seq++, dir: 'out', at: now, text: 'Done — ' + (s.goals.find(g => g.id === running.goal)?.outcome || 'all set').toLowerCase() + '.', goal: running.goal, state: null, job: running.id });
   }
   const next = s.items.find(i => i.state === 'queued');
-  if (!s.items.some(i => i.state === 'running' && i.kind === 'chat') && next) { next.state = 'running'; next.started = now; }
+  if (!s.items.some(i => i.state === 'running' && i.kind === 'chat') && next) { next.state = 'running'; next.started = now; s.messages.forEach(m => { if (m.job === next.id) m.state = 'running'; }); }
   if (tickCount % 2 === 1) {
     const [text, g] = TEXTS[seq % TEXTS.length];
     const job = 'j' + seq;

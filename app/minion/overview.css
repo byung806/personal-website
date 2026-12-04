@@ -39,7 +39,6 @@
 .ov-screen.large{margin:12px 0 4px}.ov-screen.large img{aspect-ratio:auto;object-fit:contain}
 
 
-.ov-orb.small{width:14px;height:14px;display:inline-block;margin-right:4px;vertical-align:middle}
 
 .ov-sights{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .ov-sights>li{padding:9px 11px;border-radius:12px;border:1px solid #eceff3;border-left:3px solid hsl(var(--h) 65% 60%);font-size:12.5px}
@@ -115,13 +114,9 @@
   stroke-dashoffset:calc(-18px * var(--i));animation:ov-dots calc(.9s * var(--n)) linear infinite;filter:drop-shadow(0 0 3px hsl(var(--h) 80% 60% / .55))}
 @keyframes ov-dots{to{stroke-dashoffset:calc(-18px * var(--i) - 18px * var(--n))}}
 
-.ov-outbox{position:absolute;transform:translateY(-50%);z-index:2;display:flex;flex-direction:column;gap:7px;width:16%;max-width:240px}
-.ov-out{display:block;text-align:left;padding:0;background:none;font:inherit;cursor:pointer;align-self:flex-start;max-width:100%}
-.ov-out p{margin:0;padding:7px 11px;border-radius:15px 15px 15px 5px;background:#e9e9eb;color:#1c1c1e;font-size:12px;line-height:1.3;
-  border-left:3px solid hsl(var(--h) 70% 58%);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.ov-out small{display:block;margin:2px 6px 0;font-size:10px;color:#a0a9b4}
-.ov-out:first-child p{box-shadow:0 6px 16px #2533541a}
-
+.ov-fly{position:absolute;z-index:3;width:16px;height:11px;border-radius:7px 7px 7px 2px;background:hsl(var(--h) 72% 55%);
+  box-shadow:0 0 8px hsl(var(--h) 80% 60% / .6);transform:translateY(-50%);animation:ov-fly 2s cubic-bezier(.4,0,.6,1) forwards}
+@keyframes ov-fly{0%{opacity:0;translate:-30px 0;scale:.5}15%{opacity:1;scale:1}100%{opacity:0;translate:22vw 0;scale:.8}}
 .ov-tip{position:fixed;transform:translateX(-50%);z-index:20;pointer-events:none;animation:ov-pop .14s ease-out}
 .ov-tipcard{display:flex;flex-direction:column;gap:5px;max-width:260px;padding:9px 11px;border-radius:13px;background:#fff;border:1px solid hsl(var(--h,212) 50% 86%);
   box-shadow:0 10px 28px #25335424}
@@ -130,12 +125,10 @@
 .ov-tipcard .ov-gap{color:#b07a2c}
 @keyframes ov-pop{from{opacity:0;transform:translate(-50%,-4px)}}
 
-.ov-goals{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:10px 12px;background:#ffffffb3;border:1px solid #e6e9ef;border-radius:18px}
-.ov-goal{display:flex;align-items:center;gap:7px;max-width:200px;padding:4px 9px 4px 4px;border-radius:99px;font:inherit;background:none;cursor:pointer;text-align:left}
-.ov-goal:hover{background:hsl(var(--h) 90% 96%)}
-.ov-orb{flex-shrink:0;display:grid;place-items:center;border-radius:50%;color:#fff;background:radial-gradient(circle at 35% 30%,hsl(var(--h) 90% 82%),hsl(var(--h) 70% 55%));
-  box-shadow:0 3px 10px hsl(var(--h) 70% 50% / .3)}
-.ov-orb.small{width:14px;height:14px;display:inline-block;margin-right:4px;vertical-align:middle}
-.ov-goal-name{font-size:11.5px;line-height:1.25;color:#4a5562;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ov-goal.live .ov-orb{animation:ov-ping 1.6s infinite}
-.ov-goal.completed,.ov-goal.cancelled{opacity:.55}.ov-goal.completed .ov-orb,.ov-goal.cancelled .ov-orb{background:radial-gradient(circle at 35% 30%,#f1f3f6,#c3cbd5);box-shadow:none}
+.ov-goals{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#ffffffb3;border:1px solid #e6e9ef;border-radius:16px}
+.ov-goals h3{display:flex;align-items:center;gap:6px;margin:0 6px 0 0;font-size:12.5px;font-weight:600;color:#3a4452}.ov-goals h3 svg{color:#9aa6b5}
+.ov-goal{width:16px;height:16px;padding:0;border-radius:50%;cursor:pointer;background:radial-gradient(circle at 35% 30%,hsl(var(--h) 90% 80%),hsl(var(--h) 70% 55%));
+  box-shadow:0 2px 6px hsl(var(--h) 70% 50% / .3);transition:transform .15s}
+.ov-goal:hover{transform:scale(1.35)}
+.ov-goal.live{animation:ov-ping 1.6s infinite}
+.ov-orb.small{width:14px;height:14px;display:inline-block;margin-right:4px;vertical-align:middle;border-radius:50%;background:radial-gradient(circle at 35% 30%,hsl(var(--h) 90% 82%),hsl(var(--h) 70% 55%))}

@@ -106,8 +106,8 @@ export default function Overview() {
 
 type Tip = { x: number; y: number; body: React.ReactNode } | null;
 const POS: Record<string, [number, number]> = {
-  texts: [7, 30], watchers: [7, 70], queue: [21, 50], worker: [36, 30], workflows: [36, 70], waiting: [36, 92],
-  model: [50, 50], browser: [64, 7], web: [64, 19], google: [64, 31], memory: [64, 43], notion: [64, 57], tasks: [64, 69], goals: [64, 81], reply: [77, 50],
+  texts: [9, 30], watchers: [9, 70], queue: [25, 50], worker: [41, 30], workflows: [41, 70], waiting: [41, 92],
+  model: [57, 50], browser: [73, 6], web: [73, 17], google: [73, 28], memory: [73, 39], notion: [73, 61], tasks: [73, 72], goals: [73, 83], reply: [89, 50],
 };
 const EDGES: [string, string, string?][] = [['texts', 'queue'], ['watchers', 'queue'], ['queue', 'worker'], ['queue', 'workflows'], ['worker', 'model'],
   ['workflows', 'model'], ['workflows', 'waiting', 'dashed'], ...TOOLS.filter(t => t[0] !== 'reply').map(t => ['model', t[0]] as [string, string]), ['model', 'reply']];
@@ -122,9 +122,23 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   const paused = snap.items.filter(i => i.kind === 'paused');
   const models = snap.calls.filter(c => c.to === 'model');
   const live = new Map(snap.calls.filter(c => c.sight).map(c => [c.sight!, c]));
-  const inbound = snap.messages.filter(m => m.dir === 'in').slice(-8);
-  const replies = snap.messages.filter(m => m.dir === 'out').slice(-4).reverse();
-  const recent = (s: Sight) => live.has(s.id) || snap.at - s.at < 600;
+  // Blocks hold only what is there right now: a text leaves Texts once a worker picks it up.
+  const inbound = snap.messages.filter(m => m.dir === 'in' && (m.state === 'queued' || (!m.state && snap.at - m.at < 60)));
+  const fresh = (s: Sight) => snap.at - s.at < 120;
+  // A sent reply leaves the Reply block as a small bubble flying off to the right.
+  const sent = useRef<Set<string> | null>(null);
+  const [flying, setFlying] = useState<{ id: string; key: string }[]>([]);
+  useEffect(() => {
+    const out = snap.messages.filter(m => m.dir === 'out');
+    if (!sent.current) { sent.current = new Set(out.map(m => m.id)); return; }
+    const added = out.filter(m => !sent.current!.has(m.id));
+    added.forEach(m => sent.current!.add(m.id));
+    if (!added.length) return;
+    setFlying(f => [...f, ...added.map(m => ({ id: m.id, key: m.goal || m.job || m.id }))]);
+    const ids = new Set(added.map(m => m.id));
+    const timer = setTimeout(() => setFlying(f => f.filter(x => !ids.has(x.id))), 2200);
+    return () => clearTimeout(timer);
+  }, [snap.messages]);
   const openItem = (i: Item) => traceable(i.kind) && !demo ? open({ type: 'job', id: i.id }) : i.goal ? open({ type: 'goal', id: i.goal }) : open({ type: 'node', id: i.kind === 'paused' ? 'waiting' : 'workflows' });
   const show = (e: React.MouseEvent, body: React.ReactNode) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setTip({ x: r.left + r.width / 2, y: r.bottom + 8, body }); };
   const hide = () => setTip(null);
@@ -154,9 +168,9 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
       <b>{c.model || 'model'}</b><small>thinking for {ago(c.since)}</small></div>, () => open({ type: 'node', id: 'model' }), { 'data-call': c.job }, undefined, 'call' + c.job)) },
   };
   for (const [id] of TOOLS) {
-    const sights = snap.sights.filter(s => s.to === id && recent(s)).slice(-6);
-    const last = sights[sights.length - 1];
-    nodes[id] = { hot: sights.some(s => live.has(s.id)), summary: last && (last.url ? host(last.url) : last.query || last.name || last.text || last.op),
+    const sights = snap.sights.filter(s => s.to === id && live.has(s.id));
+    const last = [...snap.sights].reverse().find(s => s.to === id && fresh(s));
+    nodes[id] = { hot: sights.length > 0, summary: last && (last.url ? host(last.url) : last.query || last.name || last.text || last.op),
       dots: sights.map(s => dot(s.key, `${live.has(s.id) ? 'running' : 'seen'} ${s.failed ? 'failed' : ''}`, sightTip(s),
         () => open({ type: 'node', id }), live.has(s.id) ? { 'data-call': live.get(s.id)!.job } : {}, undefined, 'sight' + s.id)) };
   }
@@ -176,23 +190,19 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
           </section>;
         })}
       </LayoutGroup>
-      <div className="ov-outbox" style={{ left: `${POS.reply[0] + 6}%`, top: `${POS.reply[1]}%` }}>
-        <AnimatePresence initial={false}>{replies.map(m => <motion.button layout key={m.id} className="ov-out" style={tint(m.goal || m.job)}
-          initial={{ opacity: 0, x: -50, scale: .8 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 40 }} transition={spring}
-          onClick={() => open({ type: 'msg', msg: m })}><p>{m.text}</p><small>{ago(m.at)}</small></motion.button>)}</AnimatePresence>
-      </div>
+      {flying.map(f => <span key={f.id} className="ov-fly" style={{ ...tint(f.key), left: `${POS.reply[0] + 3}%`, top: `${POS.reply[1]}%` }} />)}
       <Edges flow={flow} traffic={traffic(snap)} />
     </div>
     <section className="ov-goals" aria-label="Goals">
-      {[...snap.goals].sort((a, b) => Number(a.state !== 'open') - Number(b.state !== 'open') || b.created - a.created).slice(0, 24).map(g =>
-        <motion.button layout key={g.id + (pulse[g.id] || '')} className={`ov-goal ${g.state} ${g.live || snap.items.some(i => i.goal === g.id && i.state === 'running') ? 'live' : ''}`}
-          style={tint(g.id)} initial={pulse[g.id] ? { scale: 1.25 } : false} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 12 }}
-          onClick={() => open({ type: 'goal', id: g.id })} onMouseEnter={e => show(e, <div className="ov-tipcard" style={tint(g.id)}><b>{g.outcome}</b>
-            <small>{g.state} · {g.sources} linked</small></div>)} onMouseLeave={hide}>
-          <span className="ov-orb" style={{ width: 16 + Math.min(18, g.sources * 3), height: 16 + Math.min(18, g.sources * 3) }}>{g.state === 'completed' && <Check size={11} />}</span>
-          <span className="ov-goal-name">{g.outcome}</span>
-        </motion.button>)}
-      {!snap.goals.length && <p className="ov-empty">No goals yet.</p>}
+      <h3><Target size={13} />Goals</h3>
+      {snap.goals.filter(g => g.state === 'open').sort((a, b) => b.updated - a.updated).map(g => {
+        const busy = g.live || snap.items.some(i => i.goal === g.id && i.state === 'running');
+        return <motion.button layout key={g.id + (pulse[g.id] || '')} className={`ov-goal ${busy ? 'live' : ''}`} style={tint(g.id)} aria-label={g.outcome}
+          initial={pulse[g.id] ? { scale: 1.6 } : false} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 12 }}
+          onClick={() => { hide(); open({ type: 'goal', id: g.id }); }} onMouseEnter={e => show(e, <div className="ov-tipcard" style={tint(g.id)}><b>{g.outcome}</b>
+            <small>{busy ? 'being worked on · ' : ''}{g.sources} linked</small></div>)} onMouseLeave={hide} />;
+      })}
+      {!snap.goals.some(g => g.state === 'open') && <p className="ov-empty">No open goals.</p>}
     </section>
     {tip && <div className="ov-tip" style={{ left: tip.x, top: tip.y }}>{tip.body}</div>}
   </div>;
