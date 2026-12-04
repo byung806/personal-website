@@ -112,6 +112,7 @@
 .ov-edges .edge.busy{stroke:hsl(var(--h) 70% 72%);stroke-width:2;stroke-dasharray:none}
 .ov-edges .flowdots{fill:none;stroke:hsl(var(--h) 78% 52%);stroke-width:5;stroke-linecap:round;stroke-dasharray:0 calc(18px * var(--n));
   stroke-dashoffset:calc(-18px * var(--i));animation:ov-dots calc(.9s * var(--n)) linear infinite;filter:drop-shadow(0 0 3px hsl(var(--h) 80% 60% / .55))}
+.ov-edges .flowdots.back{animation-direction:reverse;opacity:.55;stroke-width:4}
 @keyframes ov-dots{to{stroke-dashoffset:calc(-18px * var(--i) - 18px * var(--n))}}
 
 .ov-fly{position:absolute;z-index:3;width:16px;height:11px;border-radius:7px 7px 7px 2px;background:hsl(var(--h) 72% 55%);

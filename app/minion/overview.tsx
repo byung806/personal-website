@@ -208,21 +208,18 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   </div>;
 }
 
-/** Colors traveling each flowchart edge right now: work only ever moves along the edges between blocks. */
+/** Edges with an ongoing exchange right now, in each job's color. Only live calls count: a worker waiting on
+ * the model, or the model using a tool (dots run both ways, since results come back). Moves between blocks are
+ * shown by the dots themselves, not by edges. */
 function traffic(snap: Snapshot) {
   const flows: Record<string, Set<string>> = {};
   const add = (a: string, b: string, key: string) => (flows[a + '>' + b] ||= new Set()).add(key);
   const items = new Map(snap.items.map(i => [i.id, i]));
-  for (const i of snap.items) {
-    if (i.state === 'queued') add('texts', 'queue', i.key);
-    else if (i.state === 'running' && traceable(i.kind)) { add('queue', 'worker', i.key); }
-    else if (i.kind === 'workflow') { add('watchers', 'queue', i.key); add('queue', 'workflows', i.key); }
-  }
   for (const c of snap.calls) {
     const owner = items.get(callOwner(c.job));
     const from = c.job.startsWith('reason:') || (owner && !traceable(owner.kind)) ? 'workflows' : 'worker';
-    add(from, 'model', c.key);
-    if (c.to !== 'model') add('model', c.to, c.key);
+    if (c.to === 'model') add(from, 'model', c.key);
+    else add('model', c.to, c.key);
   }
   return Object.fromEntries(Object.entries(flows).map(([k, v]) => [k, Array.from(v).map(hue)]));
 }
@@ -258,6 +255,7 @@ function Edges({ flow, traffic }: { flow: React.RefObject<HTMLDivElement>; traff
   return <svg className="ov-edges" aria-hidden="true">{[...paths].sort((a, b) => a.hues.length - b.hues.length).map(p => <g key={p.key}>
     <path className={`edge ${p.cls} ${p.hues.length ? 'busy' : ''}`} d={p.d} style={p.hues.length ? { '--h': p.hues[0] } as React.CSSProperties : undefined} />
     {p.hues.map((h, i) => <path key={h} className="flowdots" d={p.d} style={{ '--h': h, '--n': p.hues.length, '--i': i } as React.CSSProperties} />)}
+    {p.key.startsWith('model>') && p.hues.map((h, i) => <path key={'back' + h} className="flowdots back" d={p.d} style={{ '--h': h, '--n': p.hues.length, '--i': i } as React.CSSProperties} />)}
   </g>)}</svg>;
 }
 
