@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { MessageCircle, X, ChevronLeft, GitBranch, AlertTriangle, Check, Pause, Bot, Layers, Workflow, Sparkles, Brain, Mail, Globe,
   AppWindow, NotebookPen, ListChecks, Target, Send, Radar } from 'lucide-react';
@@ -97,7 +98,39 @@ export default function Overview() {
 
 /* ---------- Flowchart: small blocks with colored dots; hover a dot for detail, click for the drawer ---------- */
 
-type Tip = { x: number; y: number; body: React.ReactNode } | null;
+type Tip = { anchor: HTMLElement; body: React.ReactNode };
+
+function HoverTip({ anchor, body }: Tip) {
+  const element = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const tip = element.current!;
+    const place = () => {
+      const margin = 8;
+      const target = anchor.getBoundingClientRect();
+      const { width, height } = tip.getBoundingClientRect();
+      const viewport = document.documentElement;
+      const clamp = (value: number, limit: number) => Math.max(margin, Math.min(value, limit - margin));
+      const below = target.bottom + margin;
+      const top = below + height + margin <= viewport.clientHeight || target.top - margin < height
+        ? below : target.top - height - margin;
+      tip.style.left = `${clamp(target.left + (target.width - width) / 2, viewport.clientWidth - width)}px`;
+      tip.style.top = `${clamp(top, viewport.clientHeight - height)}px`;
+      tip.style.visibility = !anchor.isConnected || target.right <= 0 || target.left >= viewport.clientWidth ||
+        target.bottom <= 0 || target.top >= viewport.clientHeight ? 'hidden' : 'visible';
+    };
+    place();
+    const resize = new ResizeObserver(place);
+    resize.observe(tip);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [anchor]);
+  return createPortal(<div ref={element} className="ov-tip" role="tooltip">{body}</div>, document.body);
+}
 const POS: Record<string, [number, number]> = {
   texts: [9, 30], watchers: [9, 70], queue: [25, 50], worker: [41, 30], workflows: [41, 70], waiting: [25, 84],
   model: [57, 50], browser: [73, 6], web: [73, 17], google: [73, 28], memory: [73, 39], notion: [73, 61], tasks: [73, 72], goals: [73, 83], reply: [89, 50],
@@ -107,7 +140,7 @@ const EDGES: [string, string, string?][] = [['texts', 'queue'], ['watchers', 'qu
 
 function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; open: (s: Selection) => void; pulse: Record<string, number> }) {
   const flow = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<Tip>(null);
+  const [tip, setTip] = useState<Tip | null>(null);
   const goalName = (id: string | null) => snap.goals.find(g => g.id === id)?.outcome;
   const queued = snap.items.filter(i => i.state === 'queued');
   const working = snap.items.filter(i => i.state === 'running' && traceable(i.kind));
@@ -115,6 +148,9 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   const paused = snap.items.filter(i => i.kind === 'paused');
   const models = snap.calls.filter(c => c.to === 'model');
   const live = new Map(snap.calls.filter(c => c.sight).map(c => [c.sight!, c]));
+  const browserSights = snap.sights.filter(s => s.to === 'browser');
+  const browserPreview = browserSights.findLast(s => s.tab && !s.failed && s.done);
+  const browserDetail = browserSights.findLast(s => live.has(s.id)) || browserPreview || browserSights.at(-1);
   // Blocks hold only what is there right now: a text leaves Texts once a worker picks it up.
   const inbound = snap.messages.filter(m => m.dir === 'in');
   const fresh = (s: Sight) => snap.at - s.at < 120;
@@ -174,17 +210,16 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
     animationTimers.current.add(timer);
   }, [snap.messages]);
   const openItem = (i: Item) => traceable(i.kind) && !demo ? open({ type: 'job', id: i.id }) : i.goal ? open({ type: 'goal', id: i.goal }) : open({ type: 'node', id: i.kind === 'paused' ? 'waiting' : 'workflows' });
-  const show = (e: React.MouseEvent, body: React.ReactNode) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setTip({ x: r.left + r.width / 2, y: r.bottom + 8, body }); };
+  const show = (e: React.SyntheticEvent<HTMLElement>, body: React.ReactNode) => setTip({ anchor: e.currentTarget, body });
   const hide = () => setTip(null);
   const itemTip = (i: Item) => <div className="ov-tipcard" style={tint(i.key)}>
     {i.kind === 'workflow' ? <><b>{i.workflow}</b>{i.node && <span className="ov-step">{i.node}</span>}</> : <JobFace item={i} goalName={goalName} />}
     {i.gap && <small className="ov-gap">{i.gap}</small>}</div>;
-  const sightTip = (s: Sight) => <div className="ov-tipcard wide" style={tint(s.key)}>
-    {s.to === 'browser' && <BrowserPeek sights={[s]} live={live.has(s.id)} demo={demo} />}<SightRow sight={s} call={live.get(s.id)} /></div>;
+  const sightTip = (s: Sight) => <div className="ov-tipcard wide" style={tint(s.key)}><SightRow sight={s} call={live.get(s.id)} /></div>;
   const dot = (key: string, cls: string, onTip: React.ReactNode, onClick: () => void, extra: Record<string, string> = {}, layoutId?: string, uid?: string) =>
     <motion.button key={uid || layoutId || key + cls} layoutId={layoutId} className={`ov-dot ${cls}`} style={tint(key)} {...extra} transition={spring}
       initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0, opacity: 0 }}
-      onMouseEnter={e => show(e, onTip)} onMouseLeave={hide} onFocus={e => show(e as unknown as React.MouseEvent, onTip)} onBlur={hide}
+      onMouseEnter={e => show(e, onTip)} onMouseLeave={hide} onFocus={e => show(e, onTip)} onBlur={hide}
       aria-label={(extra['aria-label'] as string) || 'Details'} onClick={e => { e.stopPropagation(); hide(); onClick(); }} />;
 
   const latestIn = inbound[inbound.length - 1];
@@ -218,9 +253,21 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
         {Object.entries(POS).map(([id, [x, y]]) => {
           const n = nodes[id], [, name, Icon] = label(id);
           if (id === 'waiting' && !paused.length) return null;
-          return <section key={id} data-node={id} className={`ov-node ${n.hot ? 'hot' : ''}`} style={{ left: `${x}%`, top: `${y}%` }} onClick={() => open({ type: 'node', id })}>
+          const hoverBrowser = id === 'browser' && browserDetail;
+          const openNode = () => { hide(); open({ type: 'node', id }); };
+          return <section key={id} data-node={id} className={`ov-node ${n.hot ? 'hot' : ''}`} style={{ left: `${x}%`, top: `${y}%` }}
+            onClick={openNode}
+            tabIndex={hoverBrowser ? 0 : undefined}
+            onMouseEnter={hoverBrowser ? e => show(e, sightTip(hoverBrowser)) : undefined} onMouseLeave={hoverBrowser ? hide : undefined}
+            onFocus={hoverBrowser ? e => { if (e.currentTarget === e.target) show(e, sightTip(hoverBrowser)); } : undefined}
+            onBlur={hoverBrowser ? hide : undefined}
+            onKeyDown={hoverBrowser ? e => {
+              if (e.currentTarget === e.target && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNode(); }
+            } : undefined}>
             <h3><Icon size={13} />{name}</h3>
-            {n.summary && <p className="ov-summary">{n.summary}</p>}
+            {id === 'browser' && browserPreview && <BrowserPeek key={`${browserPreview.profile}:${browserPreview.tab}`} sights={[browserPreview]}
+              live={n.hot === true} demo={demo} compact />}
+            {id !== 'browser' && n.summary && <p className="ov-summary">{n.summary}</p>}
             {n.dots.length > 0 && <div className={`ov-dots ${id === 'queue' ? 'line' : ''}`}><AnimatePresence initial={false}>{n.dots}</AnimatePresence></div>}
           </section>;
         })}
@@ -233,14 +280,16 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
       <h3><Target size={13} />Goals</h3>
       {snap.goals.filter(g => g.state === 'open').sort((a, b) => b.updated - a.updated).map(g => {
         const busy = g.live || snap.items.some(i => i.goal === g.id && i.state === 'running');
+        const goalTip = <div className="ov-tipcard" style={tint(g.id)}><b>{g.outcome}</b>
+          <small>{busy ? 'being worked on · ' : ''}{g.sources} linked</small></div>;
         return <motion.button layout key={g.id + (pulse[g.id] || '')} className={`ov-goal ${busy ? 'live' : ''}`} style={tint(g.id)} aria-label={g.outcome}
           initial={pulse[g.id] ? { scale: 1.2 } : false} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 12 }}
-          onClick={() => { hide(); open({ type: 'goal', id: g.id }); }} onMouseEnter={e => show(e, <div className="ov-tipcard" style={tint(g.id)}><b>{g.outcome}</b>
-            <small>{busy ? 'being worked on · ' : ''}{g.sources} linked</small></div>)} onMouseLeave={hide} />;
+          onClick={() => { hide(); open({ type: 'goal', id: g.id }); }} onMouseEnter={e => show(e, goalTip)}
+          onMouseLeave={hide} onFocus={e => show(e, goalTip)} onBlur={hide} />;
       })}
       {!snap.goals.some(g => g.state === 'open') && <p className="ov-empty">No open goals.</p>}
     </section>
-    {tip && <div className="ov-tip" style={{ left: tip.x, top: tip.y }}>{tip.body}</div>}
+    {tip && <HoverTip {...tip} />}
   </div>;
 }
 
@@ -323,14 +372,16 @@ function SightRow({ sight: s, call, compact }: { sight: Sight; call?: Call; comp
   </div>;
 }
 
-function BrowserPeek({ sights, live, demo, large }: { sights: Sight[]; live: boolean; demo: boolean; large?: boolean }) {
+function BrowserPeek({ sights, live, demo, large, compact }: { sights: Sight[]; live: boolean; demo: boolean; large?: boolean; compact?: boolean }) {
   const latest = [...sights].reverse().find(s => s.tab || s.profile);
   const [src, setSrc] = useState('');
   const fresh = latest && Date.now() / 1000 - latest.at < 300;
+  const paused = compact && live;
   const frame = useRef('');
+  const captured = useRef<number>();
   useEffect(() => () => { if (frame.current) URL.revokeObjectURL(frame.current); }, []);
   useEffect(() => {
-    if (demo || !latest || !fresh) return;
+    if (demo || paused || !latest || !fresh || (compact && captured.current === latest.id)) return;
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -342,14 +393,15 @@ function BrowserPeek({ sights, live, demo, large }: { sights: Sight[]; live: boo
         const next = URL.createObjectURL(blob);
         if (frame.current) URL.revokeObjectURL(frame.current);
         frame.current = next;
+        captured.current = latest.id;
         setSrc(next);
       } catch { /* keep the previous frame */ }
     }, 350);
     return () => { abort.abort(); clearTimeout(timer); };
-  }, [latest?.id, latest?.profile, latest?.tab, latest?.done, demo, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!latest) return null;
-  return <div className={`ov-screen ${large ? 'large' : ''} ${live ? 'live' : ''}`} style={tint(latest.key)}>
-    <div className="ov-screen-bar"><i /><i /><i /><span>{latest.url ? host(latest.url) : latest.title || latest.profile}</span></div>
+  }, [latest?.id, latest?.profile, latest?.tab, latest?.done, demo, fresh, compact, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!latest || (compact && !src)) return null;
+  return <div className={`ov-screen ${large ? 'large' : ''} ${compact ? 'compact' : ''} ${live ? 'live' : ''}`} style={tint(latest.key)}>
+    {!compact && <div className="ov-screen-bar"><i /><i /><i /><span>{latest.url ? host(latest.url) : latest.title || latest.profile}</span></div>}
     {src ? <img src={src} alt="What Minion's browser shows" /> : <div className="ov-screen-blank">{demo ? 'live screenshot' : fresh ? 'loading…' : 'idle'}</div>}
   </div>;
 }
