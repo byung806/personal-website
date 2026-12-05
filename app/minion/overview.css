@@ -90,6 +90,7 @@
 
 /* Flowchart: blocks stay as small as their content; colored dots stand for items. */
 .ov-board{display:flex;flex-direction:column;width:100%;min-width:1100px;height:100%;min-height:600px;padding:4px 20px 16px;box-sizing:border-box;gap:12px}
+.ov-board.with-browser-preview{min-height:680px}
 .ov-flow{position:relative;flex:1;min-height:0}
 .ov-node{position:absolute;transform:translate(-50%,-50%);z-index:2;display:flex;flex-direction:column;gap:5px;max-width:190px;padding:8px 11px 9px;
   background:#fff;border:1px solid #e1e6ed;border-radius:14px;box-shadow:0 3px 10px #2533540d;cursor:pointer;transition:border-color .3s,box-shadow .3s}
@@ -97,11 +98,9 @@
 .ov-node.hot{border-color:#8fbcff;box-shadow:0 0 0 3px #007aff12,0 6px 18px #007aff18}
 .ov-node h3{display:flex;align-items:center;gap:6px;margin:0;font-size:12.5px;font-weight:600;color:#3a4452;white-space:nowrap}
 .ov-node h3 svg{color:#9aa6b5}.ov-node.hot h3 svg{color:#007aff}
-.ov-node[data-node="browser"]:has(> .ov-screen.compact){display:grid;grid-template-columns:max-content auto;column-gap:9px;align-items:start}
-.ov-node[data-node="browser"]>h3,.ov-node[data-node="browser"]>.ov-dots{grid-column:1}
-.ov-screen.compact{grid-area:1/2/span 2/3;width:88px;border-radius:6px;align-self:center}
+.ov-screen.compact{width:88px;border-radius:6px}
 .ov-screen.compact img{object-fit:contain;object-position:center}
-@media(max-height:720px){.ov-screen.compact{width:56px}}
+@media(max-height:720px){.ov-screen.compact{width:64px}}
 .ov-summary{margin:0;font-size:11px;color:#8691a0;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ov-dots{display:flex;flex-wrap:wrap;gap:5px;max-width:170px}
 .ov-dots.line{flex-wrap:nowrap}

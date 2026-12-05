@@ -139,6 +139,8 @@ const POS: Record<string, [number, number]> = {
   texts: [9, 30], watchers: [9, 70], queue: [25, 50], worker: [41, 30], workflows: [41, 70], waiting: [25, 84],
   model: [57, 50], browser: [73, 6], web: [73, 17], google: [73, 28], memory: [73, 39], notion: [73, 61], tasks: [73, 72], goals: [73, 83], reply: [89, 50],
 };
+// Make room for the Browser screenshot above the other tool cards.
+const PREVIEW_ROWS: Partial<Record<string, number>> = { browser: 11, web: 29, google: 40, memory: 51 };
 const EDGES: [string, string, string?][] = [['texts', 'queue'], ['watchers', 'queue'], ['queue', 'worker'], ['queue', 'workflows'], ['worker', 'model'],
   ['workflows', 'model'], ['waiting', 'queue', 'dashed'], ...TOOLS.filter(t => t[0] !== 'reply').map(t => ['model', t[0]] as [string, string]), ['model', 'reply']];
 
@@ -252,7 +254,8 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
   const label = (id: string) => [...TOOLS, ['texts', 'Texts', MessageCircle], ['watchers', 'Watchers', Radar], ['queue', 'Queue', Layers], ['worker', 'Chat worker', Bot],
     ['workflows', 'Workflows', Workflow], ['waiting', 'Waiting', Pause], ['model', 'Model', Sparkles]].find(t => t[0] === id) as [string, string, typeof Bot];
 
-  return <div className="ov-board">
+  const hasPreview = !!browserPreview?.src;
+  return <div className={`ov-board${hasPreview ? ' with-browser-preview' : ''}`}>
     <div className="ov-flow" ref={flow}>
       <LayoutGroup>
         {Object.entries(POS).map(([id, [x, y]]) => {
@@ -260,7 +263,8 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
           if (id === 'waiting' && !paused.length) return null;
           const hoverBrowser = id === 'browser' && browserDetail;
           const openNode = () => { hide(); open({ type: 'node', id }); };
-          return <section key={id} data-node={id} className={`ov-node ${n.hot ? 'hot' : ''}`} style={{ left: `${x}%`, top: `${y}%` }}
+          const row = hasPreview ? PREVIEW_ROWS[id] ?? y : y;
+          return <section key={id} data-node={id} className={`ov-node ${n.hot ? 'hot' : ''}`} style={{ left: `${x}%`, top: `${row}%` }}
             onClick={openNode}
             tabIndex={hoverBrowser ? 0 : undefined}
             onMouseEnter={hoverBrowser ? e => show(e, sightTip(hoverBrowser)) : undefined} onMouseLeave={hoverBrowser ? hide : undefined}
