@@ -6,9 +6,11 @@ import { GlassButton, GlassCard } from '@zakisheriff/liquid-glass';
 import '@zakisheriff/liquid-glass/styles.css';
 import './minion.css';
 import ActivityPanel from './activity-panel';
+import { expireMinionUpdates, resumeMinionUpdates, watchMinionView } from './live-updates';
 
 type Message = { id: string; cursor?: number; direction: 'in' | 'out'; text: string; at: number;
   job?: string; action?: string; pending?: 'sending' | 'queued' | 'failed' };
+type MessagePage = { messages: Message[]; cursor: number; jobs: { id: string }[]; latest_state: string | null };
 const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 function MessageText({ text }: { text: string }) {
@@ -36,20 +38,9 @@ export default function Chat() {
 
   useEffect(() => {
     if (authenticated === false) return;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const abort = new AbortController();
-    let polling = false;
-    async function poll() {
-      if (polling || !alive) return;
-      polling = true;
-      let delay = 1200;
-      try {
-        const response = await fetch(`/api/minion/messages?after=${cursor.current}`, { cache: 'no-store', signal: abort.signal });
-        if (!alive) return;
-        if (response.status === 401) { setAuthenticated(false); setMessages([]); cursor.current = 0; return; }
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Connection interrupted.');
+    return watchMinionView<MessagePage>(() => `/api/minion/messages?after=${cursor.current}`, {
+      topic: 'messages',
+      data: data => {
         cursor.current = data.cursor;
         setMessages(previous => {
           const merged = new Map(previous.map(m => [m.id, m]));
@@ -58,18 +49,11 @@ export default function Chat() {
         });
         setAuthenticated(true); setConnected(true); setWorking(data.jobs.length > 0);
         setLatestState(data.latest_state || '');
-        delay = data.jobs.length ? 1000 : 3000;
-      } catch (e) {
-        if (!alive) return;
-        setConnected(false); delay = 5000;
-        if (authenticated === null) { setAuthenticated(false); setError('Could not connect to Minion. Try signing in again shortly.'); }
-      } finally { polling = false; }
-      if (alive) timer = setTimeout(poll, document.hidden ? 10000 : delay);
-    }
-    poll();
-    const refresh = () => { if (!document.hidden) { clearTimeout(timer); poll(); } };
-    document.addEventListener('visibilitychange', refresh);
-    return () => { alive = false; abort.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', refresh); };
+        return data.messages.length === 200;
+      },
+      expired: () => { setAuthenticated(false); setMessages([]); cursor.current = 0; },
+      connection: setConnected, error: () => setConnected(false),
+    });
   }, [authenticated]);
 
   useEffect(() => {
@@ -85,7 +69,7 @@ export default function Chat() {
       const response = await fetch('/api/minion/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pattern }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      setPattern([]); cursor.current = 0; setAuthenticated(true);
+      setPattern([]); cursor.current = 0; setAuthenticated(true); resumeMinionUpdates();
     } catch (e) { setPattern([]); setError(e instanceof Error ? e.message : 'Could not sign in.'); }
     finally { setUnlocking(false); }
   }
@@ -119,6 +103,7 @@ export default function Chat() {
       const response = await fetch('/api/minion/logout', { method: 'POST' });
       if (!response.ok) throw new Error();
       generation.current++; setMessages([]); setText(''); cursor.current = 0; setAuthenticated(false); setError('');
+      expireMinionUpdates();
     } catch { setError('Could not sign out. Please try again.'); }
   }
 

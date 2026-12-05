@@ -6,6 +6,7 @@ import { MessageCircle, X, ChevronLeft, GitBranch, AlertTriangle, Check, Pause, 
   AppWindow, NotebookPen, ListChecks, Target, Send, Radar } from 'lucide-react';
 import Chat from './chat';
 import ActivityPanel from './activity-panel';
+import { watchMinionView } from './live-updates';
 import { demoSnapshot, demoGoal } from './overview-demo';
 import './overview.css';
 
@@ -51,36 +52,28 @@ export default function Overview() {
   const selected = trail[trail.length - 1];
 
   useEffect(() => {
-    let alive = true, timer: ReturnType<typeof setTimeout>;
-    const abort = new AbortController();
     const isDemo = new URLSearchParams(window.location.search).has('demo');
     setDemo(isDemo);
-    async function poll() {
-      let delay = 4000;
-      try {
-        let data: Snapshot;
-        if (isDemo) data = demoSnapshot();
-        else {
-          const response = await fetch('/api/minion/overview', { cache: 'no-store', signal: abort.signal });
-          if (response.status === 401) { setAuth(false); if (alive) timer = setTimeout(poll, 2000); return; }
-          if (!response.ok) throw new Error();
-          data = await response.json();
-        }
-        if (!alive) return;
-        // A finished job folds into its goal: pulse that goal's orb.
-        const now = new Set(data.items.map(i => i.id));
-        const finished = previous.current.filter(i => !now.has(i.id) && i.goal);
-        if (finished.length) setPulse(p => ({ ...p, ...Object.fromEntries(finished.map(i => [i.goal!, Date.now()])) }));
-        previous.current = data.items;
-        setAuth(true); setOnline(true); setSnap(data);
-        delay = data.live || data.items.some(i => i.state === 'running') ? 2000 : 4000;
-      } catch { if (!alive) return; setOnline(false); setAuth(a => a ?? true); delay = 6000; }
-      if (alive) timer = setTimeout(poll, document.hidden ? 15000 : delay);
+    function display(data: Snapshot) {
+      const now = new Set(data.items.map(i => i.id));
+      const finished = previous.current.filter(i => !now.has(i.id) && i.goal);
+      if (finished.length) setPulse(p => ({ ...p, ...Object.fromEntries(finished.map(i => [i.goal!, Date.now()])) }));
+      previous.current = data.items;
+      setAuth(true); setOnline(true); setSnap(data);
     }
-    poll();
+    let stop: () => void;
+    if (isDemo) {
+      display(demoSnapshot());
+      const timer = setInterval(() => display(demoSnapshot()), 2000);
+      stop = () => clearInterval(timer);
+    } else {
+      stop = watchMinionView<Snapshot>(() => '/api/minion/overview', { data: display,
+        expired: () => { setAuth(false); setSnap(null); previous.current = []; },
+        connection: setOnline, error: () => setOnline(false) });
+    }
     const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setTrail([]); };
     window.addEventListener('keydown', escape);
-    return () => { alive = false; abort.abort(); clearTimeout(timer); window.removeEventListener('keydown', escape); };
+    return () => { stop(); window.removeEventListener('keydown', escape); };
   }, []);
 
   if (auth === false) return <Chat />;
@@ -127,11 +120,19 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   const fresh = (s: Sight) => snap.at - s.at < 120;
   // A block-to-block move is one event: a single dot travels the connecting edge once.
   const seenItems = useRef<Map<string, Item> | null>(null);
+  const seenSights = useRef<Set<number> | null>(null);
+  const animationTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = animationTimers.current;
+    return () => { timers.forEach(clearTimeout); timers.clear(); };
+  }, []);
   const [shots, setShots] = useState<{ id: string; route: string[]; h: number }[]>([]);
   useEffect(() => {
     const before = seenItems.current;
     seenItems.current = new Map(snap.items.map(i => [i.id, i]));
-    if (!before) return;
+    const previousSights = seenSights.current;
+    seenSights.current = new Set(snap.sights.map(sight => sight.id));
+    if (!before || !previousSights) return;
     const added: { id: string; route: string[]; h: number }[] = [];
     for (const i of snap.items) {
       const was = before.get(i.id), h = hue(i.key);
@@ -142,12 +143,20 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
       else if (!was && i.state === 'running') added.push({ id: i.id + 'r', route: [from, 'queue', to], h });
       else if (was?.state === 'queued' && i.state === 'running') added.push({ id: i.id + 'r', route: ['queue', to], h });
     }
+    for (const sight of snap.sights) {
+      if (sight.done && !previousSights.has(sight.id) && snap.at - sight.at < 10 && TOOLS.some(([id]) => id === sight.to)) {
+        added.push({ id: `sight:${sight.id}`, route: ['model', sight.to], h: hue(sight.key) });
+      }
+    }
     if (!added.length) return;
     setShots(x => [...x, ...added]);
     const ids = new Set(added.map(a => a.id));
-    const timer = setTimeout(() => setShots(x => x.filter(a => !ids.has(a.id))), 1600);
-    return () => clearTimeout(timer);
-  }, [snap.items]);
+    const timer = setTimeout(() => {
+      animationTimers.current.delete(timer);
+      setShots(x => x.filter(a => !ids.has(a.id)));
+    }, 1600);
+    animationTimers.current.add(timer);
+  }, [snap.items, snap.sights, snap.at]);
   // New texts fly in from the left to Texts; sent replies leave Reply as a small bubble flying off to the right.
   const sent = useRef<Set<string> | null>(null);
   const [flying, setFlying] = useState<{ id: string; key: string; dir: 'in' | 'out' }[]>([]);
@@ -158,8 +167,11 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
     if (!added.length) return;
     setFlying(f => [...f, ...added.map(m => ({ id: m.id, key: m.goal || m.job || m.id, dir: m.dir }))]);
     const ids = new Set(added.map(m => m.id));
-    const timer = setTimeout(() => setFlying(f => f.filter(x => !ids.has(x.id))), 2200);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      animationTimers.current.delete(timer);
+      setFlying(f => f.filter(x => !ids.has(x.id)));
+    }, 2200);
+    animationTimers.current.add(timer);
   }, [snap.messages]);
   const openItem = (i: Item) => traceable(i.kind) && !demo ? open({ type: 'job', id: i.id }) : i.goal ? open({ type: 'goal', id: i.goal }) : open({ type: 'node', id: i.kind === 'paused' ? 'waiting' : 'workflows' });
   const show = (e: React.MouseEvent, body: React.ReactNode) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setTip({ x: r.left + r.width / 2, y: r.bottom + 8, body }); };
@@ -315,19 +327,26 @@ function BrowserPeek({ sights, live, demo, large }: { sights: Sight[]; live: boo
   const latest = [...sights].reverse().find(s => s.tab || s.profile);
   const [src, setSrc] = useState('');
   const fresh = latest && Date.now() / 1000 - latest.at < 300;
+  const frame = useRef('');
+  useEffect(() => () => { if (frame.current) URL.revokeObjectURL(frame.current); }, []);
   useEffect(() => {
     if (demo || !latest || !fresh) return;
-    let alive = true, timer: ReturnType<typeof setTimeout>, url = '';
-    async function load() {
+    const abort = new AbortController();
+    const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`/api/minion/browser-shot?profile=${encodeURIComponent(latest!.profile || 'default')}&tab=${encodeURIComponent(latest!.tab || '')}`, { cache: 'no-store' });
-        if (response.ok && alive) { const next = URL.createObjectURL(await response.blob()); setSrc(next); if (url) URL.revokeObjectURL(url); url = next; }
+        const response = await fetch(`/api/minion/browser-shot?profile=${encodeURIComponent(latest.profile || 'default')}&tab=${encodeURIComponent(latest.tab || '')}`,
+          { cache: 'no-store', signal: abort.signal });
+        if (!response.ok) return;
+        const blob = await response.blob();
+        if (abort.signal.aborted) return;
+        const next = URL.createObjectURL(blob);
+        if (frame.current) URL.revokeObjectURL(frame.current);
+        frame.current = next;
+        setSrc(next);
       } catch { /* keep the previous frame */ }
-      if (alive && (live || large)) timer = setTimeout(load, large ? 2500 : 4000);
-    }
-    load();
-    return () => { alive = false; clearTimeout(timer); if (url) URL.revokeObjectURL(url); };
-  }, [latest?.profile, latest?.tab, live, large, demo, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, 350);
+    return () => { abort.abort(); clearTimeout(timer); };
+  }, [latest?.id, latest?.profile, latest?.tab, latest?.done, demo, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!latest) return null;
   return <div className={`ov-screen ${large ? 'large' : ''} ${live ? 'live' : ''}`} style={tint(latest.key)}>
     <div className="ov-screen-bar"><i /><i /><i /><span>{latest.url ? host(latest.url) : latest.title || latest.profile}</span></div>
@@ -402,16 +421,17 @@ function GoalView({ id, snap, demo, open }: { id: string; snap: Snapshot; demo: 
   const [detail, setDetail] = useState<GoalDetail | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    let alive = true;
-    setDetail(null); setError('');
+    const abort = new AbortController();
+    setError('');
     if (demo) { setDetail(demoGoal(id)); return; }
-    fetch(`/api/minion/overview?goal=${encodeURIComponent(id)}`, { cache: 'no-store' }).then(r => r.json().then(d => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => { if (alive) ok ? setDetail(d) : setError(d.error || 'Goal unavailable.'); })
-      .catch(() => alive && setError('Goal unavailable.'));
-    return () => { alive = false; };
+    fetch(`/api/minion/overview?goal=${encodeURIComponent(id)}`, { cache: 'no-store', signal: abort.signal })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => { if (!abort.signal.aborted) ok ? setDetail(d) : setError(d.error || 'Goal unavailable.'); })
+      .catch(() => { if (!abort.signal.aborted) setError('Goal unavailable.'); });
+    return () => abort.abort();
   }, [id, demo, snap.goals.find(g => g.id === id)?.updated]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <div className="ov-detail"><p className="ov-empty">{error}</p></div>;
-  if (!detail) return <div className="ov-detail"><p className="ov-empty">Loading…</p></div>;
+  if (!detail || detail.id !== id) return <div className="ov-detail"><p className="ov-empty">Loading…</p></div>;
   const working = snap.items.filter(i => i.goal === id);
   return <div className="ov-detail" style={tint(id)}>
     <h2 className="ov-goal-title"><span className="ov-orb small" />{detail.outcome}</h2>

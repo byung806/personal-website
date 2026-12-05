@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Cpu, Wrench, Clock3, GitBranch, Check, Circle, MessageCircle, Radio } from 'lucide-react';
 import { GlassButton, GlassCard } from '@zakisheriff/liquid-glass';
+import { watchMinionView } from './live-updates';
 import './activity.css';
 
 type Node = { id: string; label: string; kind: string; state: string; at?: number; end?: number; details: Record<string, unknown> };
@@ -72,24 +73,10 @@ export default function ActivityPanel({ job, onJob, onClose, onExpired }: {
   const scroll = useRef<HTMLDivElement>(null);
   const expire = useRef(onExpired); expire.current = onExpired;
   useEffect(() => {
-    let alive = true;
-    const abort = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
     setSnapshot(null); setSelection(''); setFollow(true);
-    async function poll() {
-      let delay = 1500;
-      try {
-        const response = await fetch(`/api/minion/activity?job=${encodeURIComponent(job)}`, { cache: 'no-store', signal: abort.signal });
-        if (!alive) return;
-        if (response.status === 401) { expire.current(); return; }
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Activity is unavailable.');
-        setSnapshot(data); setError(''); delay = data.live ? 1000 : 3000;
-      } catch (e) { if (!alive) return; setError(e instanceof Error ? e.message : 'Connection interrupted.'); delay = 5000; }
-      if (alive) timer = setTimeout(poll, document.hidden ? 10000 : delay);
-    }
-    poll();
-    return () => { alive = false; abort.abort(); clearTimeout(timer); };
+    return watchMinionView<Snapshot>(() => `/api/minion/activity?job=${encodeURIComponent(job)}`, {
+      data: data => { setSnapshot(data); setError(''); }, expired: () => expire.current(), error: setError,
+    });
   }, [job]);
   const graphs: Graph[] = snapshot ? [{ id: 'execution', label: 'Execution path', state: snapshot.state, nodes: snapshot.nodes, edges: snapshot.edges }, ...snapshot.workflows] : [];
   const all = graphs.flatMap(g => g.nodes.map(n => ({ key: g.id + n.id, node: n })));

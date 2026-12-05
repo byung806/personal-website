@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 45;
 const backend = process.env.MINION_API_URL || 'https://jolly-emptier-reliance.ngrok-free.dev';
 const privateHeaders = { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' };
 
 async function proxy(request: NextRequest, { params }: { params: { action: string } }) {
   const action = params.action;
-  if (!['login', 'logout', 'messages', 'activity', 'overview', 'browser-shot'].includes(action) || (request.method === 'GET' && !['messages', 'activity', 'overview', 'browser-shot'].includes(action)) || (request.method === 'POST' && action === 'browser-shot')) {
+  const readable = ['messages', 'activity', 'overview', 'browser-shot', 'updates'];
+  const writable = ['login', 'logout', 'messages'];
+  if (!(request.method === 'GET' ? readable : writable).includes(action)) {
     return NextResponse.json({ error: 'Not found.' }, { status: 404, headers: privateHeaders });
   }
   if (request.method === 'POST' && !['https://bryan-yung.com', 'https://www.bryan-yung.com',
@@ -24,13 +27,20 @@ async function proxy(request: NextRequest, { params }: { params: { action: strin
     if (action === 'browser-shot') ['profile', 'tab'].forEach(k => url.searchParams.set(k, request.nextUrl.searchParams.get(k) || ''));
     if (action === 'messages') url.searchParams.set('after', request.nextUrl.searchParams.get('after') || '0');
     const session = request.cookies.get('minion_session')?.value;
+    const cursor = action === 'updates' ? request.headers.get('last-event-id') : null;
     const response = await fetch(url, {
-      method: request.method, body, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000),
+      method: request.method, body, cache: 'no-store', redirect: 'error',
+      signal: action === 'updates' ? request.signal : AbortSignal.timeout(12000),
       headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true',
         'Origin': request.headers.get('origin') || 'https://bryan-yung.com',
         'X-Minion-IP': request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown',
-        ...(session ? { Cookie: `minion_session=${session}` } : {}) },
+        ...(session ? { Cookie: `minion_session=${session}` } : {}),
+        ...(cursor ? { 'Last-Event-ID': cursor } : {}) },
     });
+    if (action === 'updates' && response.ok) {
+      return new NextResponse(response.body, { headers: { ...privateHeaders, 'Content-Type': 'text/event-stream',
+        'X-Accel-Buffering': 'no' } });
+    }
     if (action === 'browser-shot' && response.ok) {
       return new NextResponse(await response.arrayBuffer(), { status: 200, headers: { ...privateHeaders, 'Content-Type': 'image/png' } });
     }
