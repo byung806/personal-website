@@ -23,6 +23,7 @@ export type Snapshot = { at: number; live: boolean; messages: Msg[]; goals: Goal
 export type GoalDetail = { id: string; outcome: string; state: string; created: number; updated: number;
   actions: { kind: string; state: string; due: number | null; label: string }[]; messages: Msg[]; jobs: { id: string; kind: string; state: string; created?: number }[] };
 type Selection = { type: 'node'; id: string } | { type: 'goal'; id: string } | { type: 'msg'; msg: Msg } | { type: 'job'; id: string };
+type BrowserPreview = { sight: Sight; src?: string };
 
 const TOOLS: [string, string, typeof Bot][] = [['browser', 'Browser', AppWindow], ['web', 'Web', Globe], ['google', 'Google', Mail],
   ['memory', 'Memory', Brain], ['tasks', 'Tasks', ListChecks], ['goals', 'Goals', Target], ['notion', 'Notion', NotebookPen], ['reply', 'Reply', Send]];
@@ -51,6 +52,9 @@ export default function Overview() {
   const previous = useRef<Item[]>([]);
   const open = (s: Selection) => setTrail(t => [...t, s]);
   const selected = trail[trail.length - 1];
+  const browserSight = snap?.sights.findLast(s => s.to === 'browser' && snap.calls.some(c => c.sight === s.id));
+  const browserSrc = useBrowserScreenshot(browserSight, demo);
+  const browserPreview = browserSight && { sight: browserSight, src: browserSrc };
 
   useEffect(() => {
     const isDemo = new URLSearchParams(window.location.search).has('demo');
@@ -84,14 +88,14 @@ export default function Overview() {
       <div className="ov-mark"><span>m</span>minion<i className={online ? (snap?.items.some(i => i.state === 'running') ? 'live' : 'idle') : 'off'} /></div>
       <a href="/minion/chat" className="ov-chat" aria-label="Open chat" title="Chat"><MessageCircle size={18} /></a>
     </header>
-    <div className="ov-stage">{snap && <Board snap={snap} demo={demo} open={s => setTrail([s])} pulse={pulse} />}</div>
+    <div className="ov-stage">{snap && <Board snap={snap} demo={demo} open={s => setTrail([s])} pulse={pulse} browserPreview={browserPreview} />}</div>
     {selected?.type === 'job'
       ? <div className="ov-trace"><ActivityPanel job={selected.id} onJob={id => setTrail(t => [...t.slice(0, -1), { type: 'job', id }])}
           onClose={() => setTrail(t => t.slice(0, -1))} onExpired={() => setAuth(false)} /></div>
       : selected && snap && <aside className="ov-drawer" aria-label="Details">
           <header>{trail.length > 1 && <button onClick={() => setTrail(t => t.slice(0, -1))} aria-label="Back"><ChevronLeft size={18} /></button>}
             <button className="ov-close" onClick={() => setTrail([])} aria-label="Close"><X size={18} /></button></header>
-          <Detail sel={selected} snap={snap} demo={demo} open={open} />
+          <Detail sel={selected} snap={snap} demo={demo} open={open} browserPreview={browserPreview} />
         </aside>}
   </main>;
 }
@@ -138,7 +142,9 @@ const POS: Record<string, [number, number]> = {
 const EDGES: [string, string, string?][] = [['texts', 'queue'], ['watchers', 'queue'], ['queue', 'worker'], ['queue', 'workflows'], ['worker', 'model'],
   ['workflows', 'model'], ['waiting', 'queue', 'dashed'], ...TOOLS.filter(t => t[0] !== 'reply').map(t => ['model', t[0]] as [string, string]), ['model', 'reply']];
 
-function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; open: (s: Selection) => void; pulse: Record<string, number> }) {
+function Board({ snap, demo, open, pulse, browserPreview }: {
+  snap: Snapshot; demo: boolean; open: (s: Selection) => void; pulse: Record<string, number>; browserPreview?: BrowserPreview;
+}) {
   const flow = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const goalName = (id: string | null) => snap.goals.find(g => g.id === id)?.outcome;
@@ -148,9 +154,7 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
   const paused = snap.items.filter(i => i.kind === 'paused');
   const models = snap.calls.filter(c => c.to === 'model');
   const live = new Map(snap.calls.filter(c => c.sight).map(c => [c.sight!, c]));
-  const browserSights = snap.sights.filter(s => s.to === 'browser');
-  const browserPreview = browserSights.findLast(s => s.tab && !s.failed && s.done);
-  const browserDetail = browserSights.findLast(s => live.has(s.id)) || browserPreview || browserSights.at(-1);
+  const browserDetail = browserPreview?.sight || snap.sights.findLast(s => s.to === 'browser');
   // Blocks hold only what is there right now: a text leaves Texts once a worker picks it up.
   const inbound = snap.messages.filter(m => m.dir === 'in');
   const fresh = (s: Sight) => snap.at - s.at < 120;
@@ -265,8 +269,7 @@ function Board({ snap, demo, open, pulse }: { snap: Snapshot; demo: boolean; ope
               if (e.currentTarget === e.target && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNode(); }
             } : undefined}>
             <h3><Icon size={13} />{name}</h3>
-            {id === 'browser' && browserPreview && <BrowserPeek key={`${browserPreview.profile}:${browserPreview.tab}`} sights={[browserPreview]}
-              live={n.hot === true} demo={demo} compact />}
+            {id === 'browser' && browserPreview?.src && <BrowserPeek preview={browserPreview} demo={demo} compact />}
             {id !== 'browser' && n.summary && <p className="ov-summary">{n.summary}</p>}
             {n.dots.length > 0 && <div className={`ov-dots ${id === 'queue' ? 'line' : ''}`}><AnimatePresence initial={false}>{n.dots}</AnimatePresence></div>}
           </section>;
@@ -372,43 +375,46 @@ function SightRow({ sight: s, call, compact }: { sight: Sight; call?: Call; comp
   </div>;
 }
 
-function BrowserPeek({ sights, live, demo, large, compact }: { sights: Sight[]; live: boolean; demo: boolean; large?: boolean; compact?: boolean }) {
-  const latest = [...sights].reverse().find(s => s.tab || s.profile);
-  const [src, setSrc] = useState('');
-  const fresh = latest && Date.now() / 1000 - latest.at < 300;
-  const paused = compact && live;
-  const frame = useRef('');
-  const captured = useRef<number>();
-  useEffect(() => () => { if (frame.current) URL.revokeObjectURL(frame.current); }, []);
+function useBrowserScreenshot(sight: Sight | undefined, demo: boolean) {
+  const { id, profile, tab } = sight || {};
+  const fresh = !!sight && Date.now() / 1000 - sight.at < 300;
+  const [frame, setFrame] = useState<{ id: number; src: string }>();
   useEffect(() => {
-    if (demo || paused || !latest || !fresh || (compact && captured.current === latest.id)) return;
+    if (demo || id === undefined || !fresh || (!tab && !profile)) return;
     const abort = new AbortController();
+    let src: string | undefined;
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`/api/minion/browser-shot?profile=${encodeURIComponent(latest.profile || 'default')}&tab=${encodeURIComponent(latest.tab || '')}`,
+        const response = await fetch(`/api/minion/browser-shot?profile=${encodeURIComponent(profile || 'default')}&tab=${encodeURIComponent(tab || '')}`,
           { cache: 'no-store', signal: abort.signal });
         if (!response.ok) return;
         const blob = await response.blob();
         if (abort.signal.aborted) return;
-        const next = URL.createObjectURL(blob);
-        if (frame.current) URL.revokeObjectURL(frame.current);
-        frame.current = next;
-        captured.current = latest.id;
-        setSrc(next);
-      } catch { /* keep the previous frame */ }
+        src = URL.createObjectURL(blob);
+        setFrame({ id, src });
+      } catch { /* screenshot unavailable */ }
     }, 350);
-    return () => { abort.abort(); clearTimeout(timer); };
-  }, [latest?.id, latest?.profile, latest?.tab, latest?.done, demo, fresh, compact, paused]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!latest || (compact && !src)) return null;
-  return <div className={`ov-screen ${large ? 'large' : ''} ${compact ? 'compact' : ''} ${live ? 'live' : ''}`} style={tint(latest.key)}>
-    {!compact && <div className="ov-screen-bar"><i /><i /><i /><span>{latest.url ? host(latest.url) : latest.title || latest.profile}</span></div>}
-    {src ? <img src={src} alt="What Minion's browser shows" /> : <div className="ov-screen-blank">{demo ? 'live screenshot' : fresh ? 'loading…' : 'idle'}</div>}
+    return () => {
+      abort.abort();
+      clearTimeout(timer);
+      if (src) URL.revokeObjectURL(src);
+    };
+  }, [id, profile, tab, demo, fresh]);
+  return frame && frame.id === id && fresh && !demo ? frame.src : undefined;
+}
+
+function BrowserPeek({ preview: { sight, src }, demo, compact }: { preview: BrowserPreview; demo: boolean; compact?: boolean }) {
+  return <div className={`ov-screen live ${compact ? 'compact' : 'large'}`} style={tint(sight.key)}>
+    {!compact && <div className="ov-screen-bar"><i /><i /><i /><span>{sight.url ? host(sight.url) : sight.title || sight.profile}</span></div>}
+    {src ? <img src={src} alt="What Minion's browser shows" /> : demo && <div className="ov-screen-blank">live screenshot</div>}
   </div>;
 }
 
 /* ---------- Drawer ---------- */
 
-function Detail({ sel, snap, demo, open }: { sel: Selection; snap: Snapshot; demo: boolean; open: (s: Selection) => void }) {
+function Detail({ sel, snap, demo, open, browserPreview }: {
+  sel: Selection; snap: Snapshot; demo: boolean; open: (s: Selection) => void; browserPreview?: BrowserPreview;
+}) {
   const goalName = (id: string | null) => snap.goals.find(g => g.id === id)?.outcome;
   if (sel.type === 'msg') {
     const m = sel.msg;
@@ -428,7 +434,7 @@ function Detail({ sel, snap, demo, open }: { sel: Selection; snap: Snapshot; dem
     const live = new Set(snap.calls.map(c => c.sight));
     const ToolIcon = tool[2];
     return <div className="ov-detail"><h2><ToolIcon size={18} />{tool[1]}</h2>
-      {sel.id === 'browser' && <BrowserPeek sights={sights} live={sights.some(s => live.has(s.id))} demo={demo} large />}
+      {sel.id === 'browser' && browserPreview && (browserPreview.src || demo) && <BrowserPeek preview={browserPreview} demo={demo} />}
       {sights.length ? <ul className="ov-sights">{[...sights].reverse().map(s => <li key={s.id} style={tint(s.key)}
         className={s.job && traceable(snap.items.find(i => i.id === s.job)?.kind || 'chat') && !demo && !s.job.startsWith('reason:') ? 'link' : ''}
         onClick={() => !demo && !s.job.startsWith('reason:') && open({ type: 'job', id: s.job })}>
