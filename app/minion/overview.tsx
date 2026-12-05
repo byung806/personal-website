@@ -23,7 +23,7 @@ export type Snapshot = { at: number; live: boolean; messages: Msg[]; goals: Goal
 export type GoalDetail = { id: string; outcome: string; state: string; created: number; updated: number;
   actions: { kind: string; state: string; due: number | null; label: string }[]; messages: Msg[]; jobs: { id: string; kind: string; state: string; created?: number }[] };
 type Selection = { type: 'node'; id: string } | { type: 'goal'; id: string } | { type: 'msg'; msg: Msg } | { type: 'job'; id: string };
-type BrowserPreview = { sight: Sight; src?: string };
+type BrowserPreview = { sight: Sight; src?: string; live: boolean };
 
 const TOOLS: [string, string, typeof Bot][] = [['browser', 'Browser', AppWindow], ['web', 'Web', Globe], ['google', 'Google', Mail],
   ['memory', 'Memory', Brain], ['tasks', 'Tasks', ListChecks], ['goals', 'Goals', Target], ['notion', 'Notion', NotebookPen], ['reply', 'Reply', Send]];
@@ -53,8 +53,8 @@ export default function Overview() {
   const open = (s: Selection) => setTrail(t => [...t, s]);
   const selected = trail[trail.length - 1];
   const browserSight = snap?.sights.findLast(s => s.to === 'browser' && snap.calls.some(c => c.sight === s.id));
-  const browserSrc = useBrowserScreenshot(browserSight, demo);
-  const browserPreview = browserSight && { sight: browserSight, src: browserSrc };
+  const latestBrowserSight = snap?.sights.findLast(s => s.to === 'browser');
+  const browserPreview = useBrowserPreview(browserSight, latestBrowserSight, demo);
 
   useEffect(() => {
     const isDemo = new URLSearchParams(window.location.search).has('demo');
@@ -154,7 +154,8 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
   const paused = snap.items.filter(i => i.kind === 'paused');
   const models = snap.calls.filter(c => c.to === 'model');
   const live = new Map(snap.calls.filter(c => c.sight).map(c => [c.sight!, c]));
-  const browserDetail = browserPreview?.sight || snap.sights.findLast(s => s.to === 'browser');
+  const browserDetail = snap.sights.findLast(s => s.to === 'browser' && live.has(s.id)) || browserPreview?.sight ||
+    snap.sights.findLast(s => s.to === 'browser');
   // Blocks hold only what is there right now: a text leaves Texts once a worker picks it up.
   const inbound = snap.messages.filter(m => m.dir === 'in');
   const fresh = (s: Sight) => snap.at - s.at < 120;
@@ -375,36 +376,69 @@ function SightRow({ sight: s, call, compact }: { sight: Sight; call?: Call; comp
   </div>;
 }
 
-function useBrowserScreenshot(sight: Sight | undefined, demo: boolean) {
+const PREVIEW_IDLE_MS = 30_000;
+
+function useBrowserPreview(active: Sight | undefined, latest: Sight | undefined, demo: boolean): BrowserPreview | undefined {
+  const live = !!active;
+  const latestId = latest?.id;
+  const latestAt = latest?.at;
+  const wasLive = useRef(false);
+  const [recentId, setRecentId] = useState<number>();
+  const [frame, setFrame] = useState<{ sight: Sight; src: string }>();
+
+  useLayoutEffect(() => {
+    const justStopped = wasLive.current && !live;
+    wasLive.current = live;
+    if (live) return;
+    const remaining = justStopped ? PREVIEW_IDLE_MS : (latestAt ?? 0) * 1000 + PREVIEW_IDLE_MS - Date.now();
+    if (latestId === undefined || remaining <= 0) {
+      setRecentId(undefined);
+      return;
+    }
+    setRecentId(latestId);
+    const timer = window.setTimeout(() => setRecentId(undefined), remaining);
+    return () => window.clearTimeout(timer);
+  }, [live, latestAt, latestId]);
+
+  // Keep the capture alive on the first idle render, before its expiry is armed.
+  const visible = live || (latestId !== undefined && (wasLive.current || recentId === latestId));
+  const sight = visible ? active || latest : undefined;
   const { id, profile, tab } = sight || {};
-  const fresh = !!sight && Date.now() / 1000 - sight.at < 300;
-  const [frame, setFrame] = useState<{ id: number; src: string }>();
+  const failed = sight?.failed === true;
+  const currentSight = useRef(sight);
+  useLayoutEffect(() => { currentSight.current = sight; }, [sight]);
   useEffect(() => {
-    if (demo || id === undefined || !fresh || (!tab && !profile)) return;
+    if (!visible) setFrame(undefined);
+  }, [visible]);
+  const frameSrc = frame?.src;
+  useEffect(() => () => { if (frameSrc) URL.revokeObjectURL(frameSrc); }, [frameSrc]);
+
+  useEffect(() => {
+    if (demo || id === undefined || !tab || failed) return;
     const abort = new AbortController();
-    let src: string | undefined;
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(`/api/minion/browser-shot?profile=${encodeURIComponent(profile || 'default')}&tab=${encodeURIComponent(tab || '')}`,
+        const response = await fetch(`/api/minion/browser-shot?profile=${encodeURIComponent(profile || 'default')}&tab=${encodeURIComponent(tab)}`,
           { cache: 'no-store', signal: abort.signal });
         if (!response.ok) return;
         const blob = await response.blob();
-        if (abort.signal.aborted) return;
-        src = URL.createObjectURL(blob);
-        setFrame({ id, src });
+        const captured = currentSight.current;
+        if (abort.signal.aborted || captured?.id !== id) return;
+        setFrame({ sight: captured, src: URL.createObjectURL(blob) });
       } catch { /* screenshot unavailable */ }
     }, 350);
     return () => {
       abort.abort();
       clearTimeout(timer);
-      if (src) URL.revokeObjectURL(src);
     };
-  }, [id, profile, tab, demo, fresh]);
-  return frame && frame.id === id && fresh && !demo ? frame.src : undefined;
+  }, [id, profile, tab, demo, failed]);
+  if (demo) return active && { sight: active, live };
+  if (!visible || !frame) return;
+  return { src: frame.src, sight: sight?.id === frame.sight.id ? sight : frame.sight, live };
 }
 
-function BrowserPeek({ preview: { sight, src }, demo, compact }: { preview: BrowserPreview; demo: boolean; compact?: boolean }) {
-  return <div className={`ov-screen live ${compact ? 'compact' : 'large'}`} style={tint(sight.key)}>
+function BrowserPeek({ preview: { sight, src, live }, demo, compact }: { preview: BrowserPreview; demo: boolean; compact?: boolean }) {
+  return <div className={`ov-screen ${live ? 'live' : ''} ${compact ? 'compact' : 'large'}`} style={tint(sight.key)}>
     {!compact && <div className="ov-screen-bar"><i /><i /><i /><span>{sight.url ? host(sight.url) : sight.title || sight.profile}</span></div>}
     {src ? <img src={src} alt="What Minion's browser shows" /> : demo && <div className="ov-screen-blank">live screenshot</div>}
   </div>;
