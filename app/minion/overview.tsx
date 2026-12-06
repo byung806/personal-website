@@ -14,7 +14,7 @@ import './overview.css';
 type Goal = { id: string; outcome: string; state: string; created: number; updated: number; sources: number; actions: Record<string, number>; live: boolean };
 export type Msg = { id: string; dir: 'in' | 'out'; at: number; text: string; goal: string | null; state: string | null; job?: string | null };
 export type Item = { id: string; kind: string; state: string; key: string; goal: string | null; created?: number; started?: number | null;
-  texts?: string[]; title?: string; workflow?: string; node?: string; gap?: string };
+  texts?: string[]; title?: string; workflow?: string; node?: string; gap?: string; expires?: number | null };
 export type Call = { job: string; key: string; to: string; model?: string; since: number; sight?: number };
 export type Sight = { id: number; at: number; job: string; key: string; to: string; tool: string; op?: string; url?: string; title?: string;
   reason?: string; profile?: string; tab?: string; query?: string; service?: string; account?: string; items?: string[]; name?: string;
@@ -28,7 +28,7 @@ type BrowserPreview = { sight: Sight; src?: string; live: boolean };
 const TOOLS: [string, string, typeof Bot][] = [['browser', 'Browser', AppWindow], ['web', 'Web', Globe], ['google', 'Google', Mail],
   ['memory', 'Memory', Brain], ['tasks', 'Tasks', ListChecks], ['goals', 'Goals', Target], ['notion', 'Notion', NotebookPen], ['reply', 'Reply', Send]];
 const traceable = (kind: string) => ['chat', 'task_review'].includes(kind);
-const activeWorkflow = (item: Item) => item.kind === 'workflow' && ['queued', 'running'].includes(item.state);
+const activeWorkflow = (item: Item) => item.kind === 'workflow' && item.state === 'running';
 const ago = (at: number) => { const s = Math.max(0, Date.now() / 1000 - at); return s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`; };
 const when = (at: number) => new Date(at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const host = (url?: string) => { try { const u = new URL(url!); return u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname : ''); } catch { return url || ''; } };
@@ -151,7 +151,7 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
   const flow = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const goalName = (id: string | null) => snap.goals.find(g => g.id === id)?.outcome;
-  const queued = snap.items.filter(i => i.state === 'queued' && i.kind !== 'workflow');
+  const queued = snap.items.filter(i => i.state === 'queued');
   const working = snap.items.filter(i => i.state === 'running' && traceable(i.kind));
   const flows = snap.items.filter(activeWorkflow);
   const notices = snap.items.filter(i => i.state === 'running' && i.kind !== 'workflow' && !traceable(i.kind));
@@ -183,7 +183,7 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
       const was = before.get(i.id), h = hue(i.key);
       const from = i.kind === 'chat' ? 'texts' : i.kind === 'task_review' ? 'waiting' : 'watchers';
       const to = traceable(i.kind) ? 'worker' : 'workflows';
-      if (!traceable(i.kind) && !activeWorkflow(i)) continue;
+      if (!traceable(i.kind) && i.kind !== 'workflow') continue;
       if (!was && i.state === 'queued') added.push({ id: i.id + 'q', route: [from, 'queue'], h });
       else if (!was && i.state === 'running') added.push({ id: i.id + 'r', route: [from, 'queue', to], h });
       else if (was?.state === 'queued' && i.state === 'running') added.push({ id: i.id + 'r', route: ['queue', to], h });
@@ -240,7 +240,7 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
     texts: { summary: latestIn && snap.at - latestIn.at < 30 ? latestIn.text : undefined, hot: !!latestIn && snap.at - latestIn.at < 30, dots: [] },
     watchers: { summary: notices[0]?.title, hot: notices.length > 0, dots: [] },
     queue: { summary: queued.length ? `${queued.length} waiting` : undefined, hot: queued.length > 0,
-      dots: queued.map(i => dot(i.key, 'queued', itemTip(i), () => openItem(i), { 'aria-label': i.texts?.[0] || i.title || i.kind }, undefined, i.id)) },
+      dots: queued.map(i => dot(i.key, 'queued', itemTip(i), () => openItem(i), { 'aria-label': i.texts?.[0] || i.workflow || i.title || i.kind }, undefined, i.id)) },
     worker: { summary: working[0] ? (working[0].texts?.[0] || working[0].title) : undefined, hot: working.length > 0,
       dots: working.map(i => dot(i.key, 'running', itemTip(i), () => openItem(i), { 'data-item': i.id, 'aria-label': i.texts?.[0] || i.workflow || i.title || i.kind }, undefined, i.id)) },
     workflows: { summary: flows.map(f => f.workflow || f.title).filter(Boolean).join(', '), hot: flows.length > 0,
@@ -460,6 +460,17 @@ function Detail({ sel, snap, demo, open, browserPreview }: {
   sel: Selection; snap: Snapshot; demo: boolean; open: (s: Selection) => void; browserPreview?: BrowserPreview;
 }) {
   const goalName = (id: string | null) => snap.goals.find(g => g.id === id)?.outcome;
+  const isWorkflowList = sel.type === 'node' && sel.id === 'workflows';
+  const [, refreshWorkflowList] = useState(0);
+  const now = Date.now() / 1000;
+  const workflows = isWorkflowList ? snap.items.filter(item => item.kind === 'workflow' && item.state !== 'queued' &&
+    (item.expires == null || item.expires > now)) : [];
+  const nextExpiry = Math.min(...workflows.flatMap(item => item.expires == null ? [] : [item.expires]));
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const timer = window.setTimeout(() => refreshWorkflowList(n => n + 1), Math.max(0, nextExpiry * 1000 - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry]);
   if (sel.type === 'msg') {
     const m = sel.msg;
     return <div className="ov-detail" style={tint(m.goal || m.job)}>
@@ -494,9 +505,9 @@ function Detail({ sel, snap, demo, open, browserPreview }: {
     </div>;
   }
   const lists: Record<string, Item[]> = {
-    queue: snap.items.filter(i => i.state === 'queued' && i.kind !== 'workflow'),
+    queue: snap.items.filter(i => i.state === 'queued'),
     worker: snap.items.filter(i => i.state === 'running' && traceable(i.kind)),
-    workflows: snap.items.filter(i => i.kind === 'workflow'),
+    workflows,
     watchers: snap.items.filter(i => i.kind !== 'workflow' && !traceable(i.kind) && i.state === 'running'),
     waiting: snap.items.filter(i => i.kind === 'paused'),
   };
