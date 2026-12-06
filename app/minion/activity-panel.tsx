@@ -63,8 +63,8 @@ function ExecutionGraph({ graph, selected, onSelect }: { graph: Graph; selected:
   </section>;
 }
 
-export default function ActivityPanel({ job, onJob, onClose, onExpired }: {
-  job: string; onJob: (job: string) => void; onClose: () => void; onExpired: () => void;
+export default function ActivityPanel({ job, workflow, onJob, onClose, onExpired }: {
+  job: string; workflow?: string; onJob: (job: string) => void; onClose: () => void; onExpired: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState('');
@@ -74,11 +74,15 @@ export default function ActivityPanel({ job, onJob, onClose, onExpired }: {
   const expire = useRef(onExpired); expire.current = onExpired;
   useEffect(() => {
     setSnapshot(null); setSelection(''); setFollow(true);
-    return watchMinionView<Snapshot>(() => `/api/minion/activity?job=${encodeURIComponent(job)}`, {
+    return watchMinionView<Snapshot>(() => workflow ? `/api/minion/activity?run=${encodeURIComponent(workflow)}` : `/api/minion/activity?job=${encodeURIComponent(job)}`, {
       data: data => { setSnapshot(data); setError(''); }, expired: () => expire.current(), error: setError,
     });
-  }, [job]);
-  const graphs: Graph[] = snapshot ? [{ id: 'execution', label: 'Execution path', state: snapshot.state, nodes: snapshot.nodes, edges: snapshot.edges }, ...snapshot.workflows] : [];
+  }, [job, workflow]);
+  const graphs: Graph[] = snapshot ? [
+    ...(workflow ? snapshot.workflows : []),
+    { id: 'execution', label: 'Execution path', state: snapshot.state, nodes: snapshot.nodes, edges: snapshot.edges },
+    ...(workflow ? [] : snapshot.workflows),
+  ] : [];
   const all = graphs.flatMap(g => g.nodes.map(n => ({ key: g.id + n.id, node: n })));
   const detail = all.find(v => v.key === selection)?.node || [...all].reverse().find(v => running(v.node.state))?.node || all.at(-1)?.node;
   const current = [...all].reverse().find(v => running(v.node.state))?.key;
@@ -89,17 +93,17 @@ export default function ActivityPanel({ job, onJob, onClose, onExpired }: {
     target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [current, snapshot?.nodes.length, follow]);
   return <GlassCard className="minion-activity" role="complementary" aria-label="Live activity" padding="0" radius="24px" intensity={2}>
-    <header className="activity-header"><div><h2><GitBranch size={17} />Live activity</h2><p>Tools, waits, and workflow branches.</p></div>
+    <header className="activity-header"><div><h2><GitBranch size={17} />{workflow ? 'Workflow activity' : 'Live activity'}</h2><p>Tools, waits, and workflow branches.</p></div>
       <GlassButton size="sm" variant="clear" onClick={onClose} aria-label="Close activity" icon={<X size={18} />} /></header>
-    <div className="activity-controls"><label className="sr-only" htmlFor="activity-request">Inspect request</label>
+    <div className="activity-controls">{!workflow && <><label className="sr-only" htmlFor="activity-request">Inspect request</label>
       <select id="activity-request" value={job} onChange={e => onJob(e.target.value)}><option value="">Latest activity</option>
         {job && !snapshot?.requests.some(r => r.id === job) && <option value={job}>Selected request</option>}
         {snapshot?.requests.map(r => <option key={r.id} value={r.id}>{r.label} · {readable(r.state)}</option>)}
-      </select><button className={follow ? 'following' : ''} onClick={() => setFollow(!follow)} aria-pressed={follow}><Radio size={13} />Follow</button></div>
+      </select></>}<button className={follow ? 'following' : ''} onClick={() => setFollow(!follow)} aria-pressed={follow}><Radio size={13} />Follow</button></div>
     <div className="activity-status" role="status"><Circle size={7} fill="currentColor" className={error ? 'offline' : snapshot?.live ? 'live' : ''} />
-      {error || (snapshot ? snapshot.live ? 'Live · updates every second' : 'Up to date' : 'Loading runtime events…')}</div>
+      {error || (snapshot ? snapshot.live ? 'Live' : 'Up to date' : 'Loading runtime events…')}</div>
     <div className="activity-scroll" ref={scroll} onWheel={() => setFollow(false)}>
-      {snapshot && !snapshot.nodes.length && <div className="activity-empty"><GitBranch size={28} /><p>No requests yet.</p><span>Send a message to watch its execution here.</span></div>}
+      {snapshot && !graphs.some(graph => graph.nodes.length) && <div className="activity-empty"><GitBranch size={28} /><p>No requests yet.</p><span>Send a message to watch its execution here.</span></div>}
       {graphs.map(g => <ExecutionGraph key={g.id} graph={g} selected={selection || current || ''} onSelect={n => { setSelection(g.id + n.id); setFollow(false); }} />)}
       {snapshot?.limited && <p className="activity-limit">Showing the most recent steps for this task.</p>}
     </div>

@@ -22,12 +22,13 @@ export type Sight = { id: number; at: number; job: string; key: string; to: stri
 export type Snapshot = { at: number; live: boolean; messages: Msg[]; goals: Goal[]; items: Item[]; calls: Call[]; sights: Sight[] };
 export type GoalDetail = { id: string; outcome: string; state: string; created: number; updated: number;
   actions: { kind: string; state: string; due: number | null; label: string }[]; messages: Msg[]; jobs: { id: string; kind: string; state: string; created?: number }[] };
-type Selection = { type: 'node'; id: string } | { type: 'goal'; id: string } | { type: 'msg'; msg: Msg } | { type: 'job'; id: string };
+type Selection = { type: 'node'; id: string } | { type: 'goal'; id: string } | { type: 'msg'; msg: Msg } | { type: 'job'; id: string } | { type: 'workflow'; id: string };
 type BrowserPreview = { sight: Sight; src?: string; live: boolean };
 
 const TOOLS: [string, string, typeof Bot][] = [['browser', 'Browser', AppWindow], ['web', 'Web', Globe], ['google', 'Google', Mail],
   ['memory', 'Memory', Brain], ['tasks', 'Tasks', ListChecks], ['goals', 'Goals', Target], ['notion', 'Notion', NotebookPen], ['reply', 'Reply', Send]];
 const traceable = (kind: string) => ['chat', 'task_review'].includes(kind);
+const activeWorkflow = (item: Item) => item.kind === 'workflow' && ['queued', 'running'].includes(item.state);
 const ago = (at: number) => { const s = Math.max(0, Date.now() / 1000 - at); return s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`; };
 const when = (at: number) => new Date(at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const host = (url?: string) => { try { const u = new URL(url!); return u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? u.pathname : ''); } catch { return url || ''; } };
@@ -89,8 +90,8 @@ export default function Overview() {
       <a href="/minion/chat" className="ov-chat" aria-label="Open chat" title="Chat"><MessageCircle size={18} /></a>
     </header>
     <div className="ov-stage">{snap && <Board snap={snap} demo={demo} open={s => setTrail([s])} pulse={pulse} browserPreview={browserPreview} />}</div>
-    {selected?.type === 'job'
-      ? <div className="ov-trace"><ActivityPanel job={selected.id} onJob={id => setTrail(t => [...t.slice(0, -1), { type: 'job', id }])}
+    {selected?.type === 'job' || selected?.type === 'workflow'
+      ? <div className="ov-trace"><ActivityPanel job={selected.type === 'job' ? selected.id : ''} workflow={selected.type === 'workflow' ? selected.id : undefined} onJob={id => setTrail(t => [...t.slice(0, -1), { type: 'job', id }])}
           onClose={() => setTrail(t => t.slice(0, -1))} onExpired={() => setAuth(false)} /></div>
       : selected && snap && <aside className="ov-drawer" aria-label="Details">
           <header>{trail.length > 1 && <button onClick={() => setTrail(t => t.slice(0, -1))} aria-label="Back"><ChevronLeft size={18} /></button>}
@@ -150,9 +151,10 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
   const flow = useRef<HTMLDivElement>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const goalName = (id: string | null) => snap.goals.find(g => g.id === id)?.outcome;
-  const queued = snap.items.filter(i => i.state === 'queued');
+  const queued = snap.items.filter(i => i.state === 'queued' && i.kind !== 'workflow');
   const working = snap.items.filter(i => i.state === 'running' && traceable(i.kind));
-  const flows = snap.items.filter(i => i.kind === 'workflow' || (i.state === 'running' && !traceable(i.kind)));
+  const flows = snap.items.filter(activeWorkflow);
+  const notices = snap.items.filter(i => i.state === 'running' && i.kind !== 'workflow' && !traceable(i.kind));
   const paused = snap.items.filter(i => i.kind === 'paused');
   const models = snap.calls.filter(c => c.to === 'model');
   const live = new Map(snap.calls.filter(c => c.sight).map(c => [c.sight!, c]));
@@ -181,7 +183,7 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
       const was = before.get(i.id), h = hue(i.key);
       const from = i.kind === 'chat' ? 'texts' : i.kind === 'task_review' ? 'waiting' : 'watchers';
       const to = traceable(i.kind) ? 'worker' : 'workflows';
-      if (i.kind === 'paused') continue;
+      if (!traceable(i.kind) && !activeWorkflow(i)) continue;
       if (!was && i.state === 'queued') added.push({ id: i.id + 'q', route: [from, 'queue'], h });
       else if (!was && i.state === 'running') added.push({ id: i.id + 'r', route: [from, 'queue', to], h });
       else if (was?.state === 'queued' && i.state === 'running') added.push({ id: i.id + 'r', route: ['queue', to], h });
@@ -216,7 +218,10 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
     }, 2200);
     animationTimers.current.add(timer);
   }, [snap.messages]);
-  const openItem = (i: Item) => traceable(i.kind) && !demo ? open({ type: 'job', id: i.id }) : i.goal ? open({ type: 'goal', id: i.goal }) : open({ type: 'node', id: i.kind === 'paused' ? 'waiting' : 'workflows' });
+  const openItem = (i: Item) => i.kind === 'workflow' && !demo ? open({ type: 'workflow', id: i.id })
+    : traceable(i.kind) && !demo ? open({ type: 'job', id: i.id })
+    : i.goal ? open({ type: 'goal', id: i.goal })
+    : open({ type: 'node', id: i.kind === 'paused' ? 'waiting' : i.kind === 'workflow' ? 'workflows' : 'watchers' });
   const show = (e: React.SyntheticEvent<HTMLElement>, body: React.ReactNode) => setTip({ anchor: e.currentTarget, body });
   const hide = () => setTip(null);
   const itemTip = (i: Item) => <div className="ov-tipcard" style={tint(i.key)}>
@@ -233,13 +238,13 @@ function Board({ snap, demo, open, pulse, browserPreview }: {
   const nodes: Record<string, { summary?: string; hot?: boolean; dots: React.ReactNode[] }> = {
     // A text becomes a queued job the moment it arrives, so Texts is only the entry point: no dots, just the newest text briefly.
     texts: { summary: latestIn && snap.at - latestIn.at < 30 ? latestIn.text : undefined, hot: !!latestIn && snap.at - latestIn.at < 30, dots: [] },
-    watchers: { summary: flows[0]?.workflow, hot: flows.length > 0, dots: [] },
+    watchers: { summary: notices[0]?.title, hot: notices.length > 0, dots: [] },
     queue: { summary: queued.length ? `${queued.length} waiting` : undefined, hot: queued.length > 0,
       dots: queued.map(i => dot(i.key, 'queued', itemTip(i), () => openItem(i), { 'aria-label': i.texts?.[0] || i.title || i.kind }, undefined, i.id)) },
     worker: { summary: working[0] ? (working[0].texts?.[0] || working[0].title) : undefined, hot: working.length > 0,
       dots: working.map(i => dot(i.key, 'running', itemTip(i), () => openItem(i), { 'data-item': i.id, 'aria-label': i.texts?.[0] || i.workflow || i.title || i.kind }, undefined, i.id)) },
     workflows: { summary: flows.map(f => f.workflow || f.title).filter(Boolean).join(', '), hot: flows.length > 0,
-      dots: flows.map(i => dot(i.key, 'running', itemTip(i), () => openItem(i), { 'data-item': i.id, 'aria-label': i.texts?.[0] || i.workflow || i.title || i.kind }, undefined, i.id)) },
+      dots: flows.map(i => dot(i.key, i.state, itemTip(i), () => openItem(i), { 'data-item': i.id, 'aria-label': i.texts?.[0] || i.workflow || i.title || i.kind }, undefined, i.id)) },
     waiting: { summary: paused[0]?.gap, dots: paused.map(i => dot(i.key, 'paused', itemTip(i), () => openItem(i), { 'aria-label': i.texts?.[0] || i.title || i.kind }, undefined, i.id)) },
     model: { summary: models[0]?.model, hot: models.length > 0, dots: models.map(c => dot(c.key, 'running', <div className="ov-tipcard" style={tint(c.key)}>
       <b>{c.model || 'model'}</b><small>thinking for {ago(c.since)}</small></div>, () => open({ type: 'node', id: 'model' }), { 'data-call': c.job }, undefined, 'call' + c.job)) },
@@ -311,8 +316,9 @@ function traffic(snap: Snapshot) {
   for (const c of snap.calls) {
     const owner = items.get(callOwner(c.job));
     const from = c.job.startsWith('reason:') || (owner && !traceable(owner.kind)) ? 'workflows' : 'worker';
-    if (c.to === 'model') add(from, 'model', c.key);
-    else add('model', c.to, c.key);
+    if (c.to === 'model') {
+      if (c.job.startsWith('reason:') || (owner && traceable(owner.kind))) add(from, 'model', c.key);
+    } else add('model', c.to, c.key);
   }
   return Object.fromEntries(Object.entries(flows).map(([k, v]) => [k, Array.from(v).map(hue)]));
 }
@@ -488,9 +494,10 @@ function Detail({ sel, snap, demo, open, browserPreview }: {
     </div>;
   }
   const lists: Record<string, Item[]> = {
-    queue: snap.items.filter(i => i.state === 'queued'),
+    queue: snap.items.filter(i => i.state === 'queued' && i.kind !== 'workflow'),
     worker: snap.items.filter(i => i.state === 'running' && traceable(i.kind)),
-    workflows: snap.items.filter(i => i.kind === 'workflow' || (i.state === 'running' && !traceable(i.kind))),
+    workflows: snap.items.filter(i => i.kind === 'workflow'),
+    watchers: snap.items.filter(i => i.kind !== 'workflow' && !traceable(i.kind) && i.state === 'running'),
     waiting: snap.items.filter(i => i.kind === 'paused'),
   };
   if (sel.id === 'texts') return <div className="ov-detail"><h2>Texts</h2>
@@ -499,12 +506,16 @@ function Detail({ sel, snap, demo, open, browserPreview }: {
     {snap.calls.filter(c => c.to === 'model').map(c => <div key={c.job} className="ov-job running" style={tint(c.key)}><b>{c.model}</b><small>thinking for {ago(c.since)}</small></div>)}
     {!snap.calls.some(c => c.to === 'model') && <p className="ov-empty">No model call in flight.</p>}</div>;
   const items = lists[sel.id] || [];
-  return <div className="ov-detail"><h2>{{ queue: 'Queue', worker: 'Chat worker', workflows: 'Workflows', waiting: 'Waiting' }[sel.id]}</h2>
-    {items.length ? items.map(item => <div key={item.id} className={`ov-job ${item.state}`} style={tint(item.key)}
+  return <div className="ov-detail"><h2>{{ queue: 'Queue', worker: 'Chat worker', workflows: 'Workflows', waiting: 'Waiting', watchers: 'Watchers' }[sel.id]}</h2>
+    {items.length ? items.map(item => item.kind === 'workflow' ?
+      <button type="button" key={item.id} className={`ov-job ${item.state}`} style={tint(item.key)}
+        disabled={demo} onClick={() => open({ type: 'workflow', id: item.id })}>
+        <b>{item.workflow}</b><small>{item.state}{item.node && ` · ${item.node}`}</small>
+      </button> : <div key={item.id} className={`ov-job ${item.state}`} style={tint(item.key)}
       onClick={() => traceable(item.kind) && !demo ? open({ type: 'job', id: item.id }) : item.goal && open({ type: 'goal', id: item.goal })}>
-      {item.kind === 'workflow' ? <><b>{item.workflow}</b>{item.node && <span className="ov-step">{item.node}</span>}</> : <JobFace item={item} goalName={goalName} />}
+      <JobFace item={item} goalName={goalName} />
       {item.gap && <small>{item.gap}</small>}
-    </div>) : <p className="ov-empty">Nothing here right now.</p>}</div>;
+    </div>) : <p className="ov-empty">{sel.id === 'workflows' ? 'No active or recent runs.' : 'Nothing here right now.'}</p>}</div>;
 }
 
 function MessageList({ messages, goalName, open }: { messages: Msg[]; goalName: (id: string | null) => string | undefined; open: (s: Selection) => void }) {

@@ -49,6 +49,7 @@
 .ov-sights .ov-reason{color:#6b7684;font-style:italic}.ov-sights .ov-code{font-family:ui-monospace,SFMono-Regular,monospace;font-size:11px;color:#5d6875}
 .ov-sights ul{margin:5px 0 0;padding-left:16px;color:#4d5864}
 .ov-detail .ov-job{margin-top:8px}
+.ov-detail button.ov-job{width:100%;text-align:left}
 
 @keyframes ov-flow{to{stroke-dashoffset:-12}}
 @keyframes ov-breathe{50%{opacity:.45}}

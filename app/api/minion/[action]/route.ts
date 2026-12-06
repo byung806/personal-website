@@ -22,7 +22,10 @@ async function proxy(request: NextRequest, { params }: { params: { action: strin
       return NextResponse.json({ error: 'Message is too large.' }, { status: 413, headers: privateHeaders });
     }
     const url = new URL(`/dashboard/${action}`, backend);
-    if (action === 'activity') url.searchParams.set('job', request.nextUrl.searchParams.get('job') || '');
+    if (action === 'activity') ['job', 'run'].forEach(key => {
+      const value = request.nextUrl.searchParams.get(key);
+      if (value) url.searchParams.set(key, value);
+    });
     if (action === 'overview' && request.nextUrl.searchParams.get('goal')) url.searchParams.set('goal', request.nextUrl.searchParams.get('goal')!);
     if (action === 'browser-shot') ['profile', 'tab'].forEach(k => url.searchParams.set(k, request.nextUrl.searchParams.get(k) || ''));
     if (action === 'messages') url.searchParams.set('after', request.nextUrl.searchParams.get('after') || '0');
