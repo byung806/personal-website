@@ -91,7 +91,9 @@ export default function Chat() {
     const currentGeneration = generation.current;
     if (!message) setText('');
     setError(''); stick.current = true;
-    setMessages(previous => [...previous.filter(m => m.id !== id), outgoing]);
+    setMessages(previous => message
+      ? previous.map(item => item.id === id ? outgoing : item)
+      : [...previous, outgoing]);
     input.current?.focus();
     try {
       const response = await fetch('/api/minion/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -132,7 +134,6 @@ export default function Chat() {
     </form></GlassCard>
   </main>;
 
-  const replies = messages.filter(message => message.direction === 'out' || message.pending === 'failed');
   const incomplete = !working && ['failed', 'uncertain'].includes(latestState);
 
   return <main className="minion-shell minion-terminal">
@@ -143,16 +144,21 @@ export default function Chat() {
       stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
       el.toggleAttribute('data-scrolled', el.scrollTop > 1);
     }}>
-      <div className="terminal-transcript terminal-width" role="log" aria-label="Minion replies">
-        {replies.map(message => <div className="terminal-line terminal-reply" key={message.id}>
-          <span aria-hidden="true" className="terminal-mark">&gt;</span>
-          <div className="terminal-reply-text">
-            <MessageText text={message.text} />
-            {message.pending === 'failed' && <button type="button" className="terminal-retry" onClick={() => send(message)}>Retry</button>}
-          </div>
-        </div>)}
-        {working && <div className="terminal-line terminal-reply" role="status">
-          <span aria-hidden="true" className="terminal-mark">&gt;</span>
+      <div className="terminal-transcript terminal-width" role="log" aria-label="Conversation">
+        {messages.map(message => {
+          const fromMinion = message.direction === 'out';
+          const author = fromMinion ? 'Minion' : 'You';
+          return <div className={`terminal-line terminal-message${fromMinion ? ' terminal-minion' : ''}`} key={message.id}>
+            <span aria-hidden="true" className="terminal-mark" title={author}>{fromMinion ? '<' : '>'}</span>
+            <div className="terminal-message-text">
+              <span className="sr-only">{author}: </span>
+              <MessageText text={message.text} />
+              {message.pending === 'failed' && <button type="button" className="terminal-retry" onClick={() => send(message)}>Retry</button>}
+            </div>
+          </div>;
+        })}
+        {working && <div className="terminal-line terminal-message terminal-minion" role="status">
+          <span aria-hidden="true" className="terminal-mark" title="Minion">&lt;</span>
           <span aria-hidden="true">…</span>
           <span className="sr-only">Minion is working</span>
         </div>}

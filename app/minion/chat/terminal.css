@@ -1,5 +1,6 @@
 .minion-shell.minion-terminal {
   --terminal-gutter: max(12px, 5vw);
+  --terminal-mark-color: #cfadff;
   --terminal-glow: 0 0 10px rgb(183 141 255 / .44), 0 0 26px rgb(155 119 255 / .22);
   padding-block: env(safe-area-inset-top) max(16px, env(safe-area-inset-bottom));
   background: radial-gradient(ellipse at 22% 19%, #414277 0%, transparent 74%), #292d54;
@@ -48,22 +49,29 @@
 
 .terminal-mark {
   text-align: center;
-  color: #cfadff;
+  color: var(--terminal-mark-color);
   text-shadow: var(--terminal-glow);
 }
 
-.terminal-reply {
+.terminal-message {
   padding-block: 4px 20px;
 }
 
-.terminal-reply-text {
+.terminal-minion {
+  --terminal-mark-color: #ffda82;
+  --terminal-glow: 0 0 10px rgb(255 210 113 / .36), 0 0 26px rgb(255 182 76 / .19);
+  color: #ffe8aa;
+  text-shadow: var(--terminal-glow);
+}
+
+.terminal-message-text {
   max-width: 62ch;
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.terminal-reply-text a,
+.terminal-message-text a,
 .terminal-retry { text-decoration: underline; text-underline-offset: .17em; }
 
 .terminal-composer {
