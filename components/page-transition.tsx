@@ -25,7 +25,7 @@ export default function PageTransition({ children }: { children: React.ReactNode
     }
   }, [isInitialLoad]);
 
-  if (pathname === '/minion') return <>{children}</>;
+  if (pathname === '/minion' || pathname.startsWith('/minion/')) return <>{children}</>;
 
   return (
     <AnimatePresence mode="wait">

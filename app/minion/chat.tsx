@@ -1,17 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { LockKeyhole, LogOut, ArrowUp, RotateCcw, Workflow, Waypoints } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LockKeyhole } from 'lucide-react';
 import { GlassButton, GlassCard } from '@zakisheriff/liquid-glass';
 import '@zakisheriff/liquid-glass/styles.css';
 import './minion.css';
-import ActivityPanel from './activity-panel';
-import { expireMinionUpdates, resumeMinionUpdates, watchMinionView } from './live-updates';
+import './chat/terminal.css';
+import { resumeMinionUpdates, watchMinionView } from './live-updates';
 
 type Message = { id: string; cursor?: number; direction: 'in' | 'out'; text: string; at: number;
   job?: string; action?: string; pending?: 'sending' | 'queued' | 'failed' };
 type MessagePage = { messages: Message[]; cursor: number; jobs: { id: string }[]; latest_state: string | null };
-const time = (at: number) => new Date(at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 function MessageText({ text }: { text: string }) {
   return <>{text.split(/(https?:\/\/[^\s<>]+)/g).map((part, i) => /^https?:\/\//.test(part)
@@ -19,8 +18,6 @@ function MessageText({ text }: { text: string }) {
 }
 
 export default function Chat() {
-  const [activityOpen, setActivityOpen] = useState(false);
-  const [inspectJob, setInspectJob] = useState('');
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [pattern, setPattern] = useState<number[]>([]);
   const [unlocking, setUnlocking] = useState(false);
@@ -51,17 +48,30 @@ export default function Chat() {
         setLatestState(data.latest_state || '');
         return data.messages.length === 200;
       },
-      expired: () => { setAuthenticated(false); setMessages([]); cursor.current = 0; },
+      expired: () => {
+        generation.current++;
+        cursor.current = 0;
+        setAuthenticated(false);
+        setMessages([]);
+        setWorking(false);
+        setLatestState('');
+        setError('');
+      },
       connection: setConnected, error: () => setConnected(false),
     });
   }, [authenticated]);
 
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    field.style.height = `${field.scrollHeight}px`;
+    if (stick.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [authenticated, messages, text, working]);
+
   useEffect(() => {
-    if (stick.current) scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, working]);
-  useEffect(() => {
-    if (input.current) { input.current.style.height = 'auto'; input.current.style.height = `${Math.min(input.current.scrollHeight, 160)}px`; }
-  }, [text]);
+    if (authenticated && window.matchMedia('(pointer: fine)').matches) input.current?.focus();
+  }, [authenticated]);
 
   async function login(e: React.FormEvent) {
     e.preventDefault(); setUnlocking(true); setError('');
@@ -94,17 +104,8 @@ export default function Chat() {
     } catch (e) {
       if (currentGeneration !== generation.current) return;
       setMessages(previous => previous.map(m => m.id === id ? { ...m, pending: 'failed' } : m));
-      setError(e instanceof Error ? e.message : 'Connection interrupted. Retry your message below.');
+      setError(e instanceof Error ? e.message : 'Connection interrupted. Try sending it again.');
     }
-  }
-
-  async function logout() {
-    try {
-      const response = await fetch('/api/minion/logout', { method: 'POST' });
-      if (!response.ok) throw new Error();
-      generation.current++; setMessages([]); setText(''); cursor.current = 0; setAuthenticated(false); setError('');
-      expireMinionUpdates();
-    } catch { setError('Could not sign out. Please try again.'); }
   }
 
   if (authenticated !== true) return <main data-theme="light" className="minion-shell minion-lock">
@@ -131,47 +132,41 @@ export default function Chat() {
     </form></GlassCard>
   </main>;
 
-  return <main data-theme="light" className="minion-shell">
-    <GlassCard className="minion-toolbar-surface" padding="0" radius="24px" intensity={3}><header className="minion-header"><div className="minion-wordmark"><span className="minion-mark">m</span>minion</div>
-      <div className="minion-connection" role="status"><span className={connected ? 'online' : ''} />{connected ? 'Connected' : 'Reconnecting…'}</div>
-      <a href="/minion" className="minion-debug-toggle" title="Map" aria-label="Map"><Waypoints size={18} /></a>
-      <GlassButton size="sm" variant="tinted" className={`minion-debug-toggle ${activityOpen ? 'selected' : ''}`} onClick={() => setActivityOpen(!activityOpen)} aria-pressed={activityOpen} title="Live activity" aria-label="Activity" icon={<Workflow size={18} />}><span>Activity</span></GlassButton>
-      <GlassButton size="sm" variant="clear" className="minion-logout" onClick={logout} aria-label="Sign out" title="Sign out" icon={<LogOut size={17} />} />
-    </header></GlassCard>
-    <div className={`minion-workspace ${activityOpen ? 'activity-visible' : ''}`}><div className="minion-chat-column">
-    <div className="minion-timeline" ref={scroll} onScroll={() => { const el = scroll.current; if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100; }}>
-      <div className="minion-conversation" role="log" aria-label="Conversation">
-        <div className="minion-history-label">Your conversation</div>
-        {!messages.length && <div className="minion-empty">Hey, Bryan.<br /><span>What are we doing today?</span></div>}
-        {messages.map((message, i) => {
-          const date = new Date(message.at * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
-          const showDate = i === 0 || new Date(messages[i - 1].at * 1000).toDateString() !== new Date(message.at * 1000).toDateString();
-          return <div key={message.id}>
-            {showDate && <div className="minion-date">{date}</div>}
-            <article className={`minion-message ${message.direction === 'in' ? 'from-you' : 'from-minion'}`}>
-              {message.direction === 'out' && <span className="minion-avatar" aria-label="Minion">m</span>}
-              <div className="minion-message-content"><div className="minion-bubble"><MessageText text={message.text} /></div>
-                <div className="minion-message-meta"><time dateTime={new Date(message.at * 1000).toISOString()}>{time(message.at)}</time>
-                  {message.direction === 'in' && message.job && <button className="minion-inspect" aria-label="Inspect request" title="Inspect request" onClick={() => { setInspectJob(message.job!); setActivityOpen(true); }}><Workflow size={13} /></button>}
-                  {message.pending === 'sending'  && ' · Sending…'}{message.pending === 'queued' && ' · Received'}
-                  {message.pending === 'failed' && <button onClick={() => send(message)}><RotateCcw size={12} /> Retry</button>}
-                </div>
-              </div>
-            </article>
-          </div>;
-        })}
-        {working && <div className="minion-working" role="status"><span className="minion-avatar">m</span><span className="thinking-dots"><i /><i /><i /></span><span>Working</span></div>}
-        {!working && ['failed', 'uncertain'].includes(latestState) && <p className="minion-error">The last request didn’t finish. Send a follow-up to check where it stopped.</p>}
+  const replies = messages.filter(message => message.direction === 'out' || message.pending === 'failed');
+  const incomplete = !working && ['failed', 'uncertain'].includes(latestState);
+
+  return <main className="minion-shell minion-terminal">
+    <h1 className="sr-only">Minion chat</h1>
+    <div className="terminal-history" ref={scroll} onScroll={() => {
+      const el = scroll.current;
+      if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+    }}>
+      <div className="terminal-transcript terminal-width" role="log" aria-label="Minion replies">
+        {replies.map(message => <div className="terminal-line terminal-reply" key={message.id}>
+          <span aria-hidden="true" className="terminal-mark">&gt;</span>
+          <div className="terminal-reply-text">
+            <MessageText text={message.text} />
+            {message.pending === 'failed' && <button type="button" className="terminal-retry" onClick={() => send(message)}>Retry</button>}
+          </div>
+        </div>)}
+        {working && <div className="terminal-line terminal-reply" role="status">
+          <span aria-hidden="true" className="terminal-mark">&gt;</span>
+          <span aria-hidden="true">…</span>
+          <span className="sr-only">Minion is working</span>
+        </div>}
       </div>
     </div>
-    <footer className="minion-composer-wrap"><form className="minion-compose-form" onSubmit={e => { e.preventDefault(); send(); }}><GlassCard className="minion-composer" padding="6px 7px 6px 16px" radius="26px" intensity={3}>
+    <form className="terminal-width terminal-composer" onSubmit={e => { e.preventDefault(); send(); }}>
       <label className="sr-only" htmlFor="minion-message">Message Minion</label>
-      <textarea id="minion-message" ref={input} value={text} onChange={e => setText(e.target.value)} placeholder="Message Minion…" rows={1} maxLength={8000}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
-      <GlassButton size="sm" variant="filled" tint="#007aff" type="submit" aria-label="Send message" disabled={!text.trim()} icon={<ArrowUp size={21} strokeWidth={3} />} />
-    </GlassCard></form>{error && <p className="minion-error" role="alert">{error}</p>}
-      <div className="minion-composer-note"><LockKeyhole size={11} /> Private conversation<span>Enter to send · Shift + Enter for a new line</span></div>
-    </footer>
-    </div>{activityOpen && <ActivityPanel job={inspectJob} onJob={setInspectJob} onClose={() => setActivityOpen(false)} onExpired={() => { setAuthenticated(false); setMessages([]); }} />}</div>
+      <div className="terminal-line">
+        {text.trim()
+          ? <button className="terminal-mark terminal-send" type="submit" title="Send message" aria-label="Send message">&gt;</button>
+          : <label className="terminal-mark terminal-send" htmlFor="minion-message"><span aria-hidden="true">&gt;</span></label>}
+        <textarea id="minion-message" ref={input} value={text} onChange={e => setText(e.target.value)} rows={1} maxLength={8000}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+      </div>
+      {error && <p className="terminal-error" role="alert">{error}</p>}
+      {incomplete && <p className="terminal-error" role="status">The last request didn’t finish. Send a follow-up to check where it stopped.</p>}
+    </form>
   </main>;
 }

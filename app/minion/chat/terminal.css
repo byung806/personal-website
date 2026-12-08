@@ -1,0 +1,89 @@
+.minion-shell.minion-terminal {
+  --terminal-gutter: max(12px, 5vw);
+  --terminal-glow: 0 0 10px rgb(183 141 255 / .44), 0 0 26px rgb(155 119 255 / .22);
+  padding-block: max(20px, min(15dvh, 120px), env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 22% 19%, #414277 0%, transparent 74%), #292d54;
+  box-shadow: inset 0 0 84px rgb(12 15 37 / .4);
+  color: #ebe0ff;
+  color-scheme: dark;
+  transition: none;
+  font-family: SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+.terminal-width {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: max(var(--terminal-gutter), env(safe-area-inset-left)) max(var(--terminal-gutter), env(safe-area-inset-right));
+}
+
+.terminal-history {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #8276aa transparent;
+}
+
+.terminal-line {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: clamp(4px, 1.4vw, 18px);
+  align-items: start;
+}
+
+.terminal-mark {
+  text-align: center;
+  color: #cfadff;
+  text-shadow: var(--terminal-glow);
+}
+
+.terminal-reply {
+  padding-block: 4px 20px;
+  font-size: clamp(1.125rem, 2.5vw, 1.5rem);
+  line-height: 1.55;
+}
+
+.terminal-reply-text {
+  max-width: 62ch;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.terminal-reply-text a,
+.terminal-retry { text-decoration: underline; text-underline-offset: .17em; }
+
+.terminal-composer {
+  flex-shrink: 0;
+  font-size: clamp(1.5rem, 5vw, 2.875rem);
+  line-height: 1.3;
+  letter-spacing: -.045em;
+}
+
+.terminal-composer textarea {
+  width: 100%;
+  min-height: max(44px, 1.3em);
+  max-height: min(160px, 28dvh);
+  padding: 0;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  caret-color: #d9baff;
+  text-shadow: var(--terminal-glow);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+.terminal-send { min-height: 44px; border-radius: 4px; }
+label.terminal-send { cursor: text; }
+button.terminal-send:hover { color: #fff0ff; }
+.terminal-retry { display: block; min-height: 44px; color: #ffd0da; font-size: 14px; }
+.terminal-error { margin-top: 8px; font-size: 14px; color: #ffd0da; overflow-wrap: anywhere; }
+
+.minion-terminal :focus-visible { outline: 2px solid #e3d2ff; outline-offset: 2px; }
+.minion-terminal textarea:focus-visible {
+  outline: 0;
+  background: linear-gradient(#bc9dea, #bc9dea) left bottom / 1ch 2px no-repeat;
+}

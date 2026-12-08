@@ -3,11 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { MessageCircle, X, ChevronLeft, GitBranch, AlertTriangle, Check, Pause, Bot, Layers, Workflow, Sparkles, Brain, Mail, Globe,
+import { MessageCircle, LogOut, X, ChevronLeft, GitBranch, AlertTriangle, Check, Pause, Bot, Layers, Workflow, Sparkles, Brain, Mail, Globe,
   AppWindow, NotebookPen, ListChecks, Target, Send, Radar } from 'lucide-react';
 import Chat from './chat';
 import ActivityPanel from './activity-panel';
-import { watchMinionView } from './live-updates';
+import { expireMinionUpdates, watchMinionView } from './live-updates';
 import { demoSnapshot, demoGoal } from './overview-demo';
 import './overview.css';
 
@@ -49,6 +49,8 @@ export default function Overview() {
   const [online, setOnline] = useState(true);
   const [trail, setTrail] = useState<Selection[]>([]);
   const [demo, setDemo] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const [pulse, setPulse] = useState<Record<string, number>>({});
   const previous = useRef<Item[]>([]);
   const open = (s: Selection) => setTrail(t => [...t, s]);
@@ -82,12 +84,31 @@ export default function Overview() {
     return () => { stop(); window.removeEventListener('keydown', escape); };
   }, []);
 
+  async function signOut() {
+    setSigningOut(true);
+    setSignOutError('');
+    try {
+      const response = await fetch('/api/minion/logout', { method: 'POST' });
+      if (!response.ok) throw new Error();
+      setTrail([]);
+      expireMinionUpdates();
+    } catch {
+      setSignOutError('Could not sign out. Please try again.');
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   if (auth === false) return <Chat />;
 
   return <main data-theme="light" className="ov-shell">
     <header className="ov-bar">
       <div className="ov-mark"><span>m</span>minion<i className={online ? (snap?.items.some(i => i.state === 'running') ? 'live' : 'idle') : 'off'} /></div>
-      <a href="/minion/chat" className="ov-chat" aria-label="Open chat" title="Chat"><MessageCircle size={18} /></a>
+      <div className="ov-bar-actions">
+        {signOutError && <span role="alert">{signOutError}</span>}
+        <a href="/minion/chat" className="ov-chat" aria-label="Open chat" title="Chat"><MessageCircle size={18} /></a>
+        {auth && !demo && <button type="button" className="ov-chat" aria-label="Sign out" title="Sign out" disabled={signingOut} onClick={signOut}><LogOut size={17} /></button>}
+      </div>
     </header>
     <div className="ov-stage">{snap && <Board snap={snap} demo={demo} open={s => setTrail([s])} pulse={pulse} browserPreview={browserPreview} />}</div>
     {selected?.type === 'job' || selected?.type === 'workflow'
