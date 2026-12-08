@@ -139,7 +139,9 @@ export default function Chat() {
     <h1 className="sr-only">Minion chat</h1>
     <div className="terminal-history" ref={scroll} onScroll={() => {
       const el = scroll.current;
-      if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+      if (!el) return;
+      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+      el.toggleAttribute('data-scrolled', el.scrollTop > 1);
     }}>
       <div className="terminal-transcript terminal-width" role="log" aria-label="Minion replies">
         {replies.map(message => <div className="terminal-line terminal-reply" key={message.id}>

@@ -1,10 +1,14 @@
 .minion-shell.minion-terminal {
   --terminal-gutter: max(12px, 5vw);
   --terminal-glow: 0 0 10px rgb(183 141 255 / .44), 0 0 26px rgb(155 119 255 / .22);
-  padding-block: max(20px, min(15dvh, 120px), env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom));
+  padding-block: env(safe-area-inset-top) max(16px, env(safe-area-inset-bottom));
   background: radial-gradient(ellipse at 22% 19%, #414277 0%, transparent 74%), #292d54;
   box-shadow: inset 0 0 84px rgb(12 15 37 / .4);
   color: #ebe0ff;
+  font-size: clamp(1.5rem, 5vw, 2.875rem);
+  line-height: 1.3;
+  letter-spacing: -.045em;
+  text-shadow: var(--terminal-glow);
   color-scheme: dark;
   transition: none;
   font-family: SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -25,6 +29,16 @@
   scrollbar-color: #8276aa transparent;
 }
 
+.terminal-history[data-scrolled]:not(:focus-within) {
+  mask-image: linear-gradient(to bottom, transparent, #000 clamp(72px, 19dvh, 160px));
+}
+
+.terminal-transcript { padding-top: 16px; }
+
+@media (forced-colors: active) {
+  .terminal-history[data-scrolled]:not(:focus-within) { mask-image: none; }
+}
+
 .terminal-line {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -40,8 +54,6 @@
 
 .terminal-reply {
   padding-block: 4px 20px;
-  font-size: clamp(1.125rem, 2.5vw, 1.5rem);
-  line-height: 1.55;
 }
 
 .terminal-reply-text {
@@ -56,9 +68,6 @@
 
 .terminal-composer {
   flex-shrink: 0;
-  font-size: clamp(1.5rem, 5vw, 2.875rem);
-  line-height: 1.3;
-  letter-spacing: -.045em;
 }
 
 .terminal-composer textarea {
@@ -85,5 +94,9 @@ button.terminal-send:hover { color: #fff0ff; }
 .minion-terminal :focus-visible { outline: 2px solid #e3d2ff; outline-offset: 2px; }
 .minion-terminal textarea:focus-visible {
   outline: 0;
-  background: linear-gradient(#bc9dea, #bc9dea) left bottom / 1ch 2px no-repeat;
+}
+
+.terminal-line:has(textarea:focus-visible) .terminal-mark {
+  color: #fff0ff;
+  text-shadow: 0 0 12px #c49aff, 0 0 26px rgb(155 119 255 / .45);
 }
