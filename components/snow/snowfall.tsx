@@ -6,11 +6,12 @@ import { startSnow, type Snow } from './engine';
 import { BLOW_MS, useSnow } from './snow-provider';
 
 const FADE_MS = 900;
+const LEAVE_MS = 380; // done before the project's page takes over (components/drops/drops.tsx)
 
 /// Snow falling over the viewport and piling on the [data-ledge] elements inside `rootId`, while the snowflake button has it on.
-/// Turning it off, or `leaving` the page, blows it all away.
+/// Turning it off blows it all away; `leaving` the page just fades it out.
 export default function Snowfall({ rootId, leaving = false }: { rootId: string; leaving?: boolean }) {
-  const isSnowing = useSnow().isSnowing && !leaving;
+  const { isSnowing } = useSnow();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const snow = useRef<Snow | null>(null);
   // Stays mounted while the snow blows away and fades out after it's turned off.
@@ -51,7 +52,7 @@ export default function Snowfall({ rootId, leaving = false }: { rootId: string; 
       ref={canvasRef}
       aria-hidden
       className="pointer-events-none absolute left-0 top-0 z-20 transition-opacity ease-out"
-      style={{ opacity: shown ? 1 : 0, transitionDuration: `${FADE_MS}ms` }}
+      style={{ opacity: shown && !leaving ? 1 : 0, transitionDuration: `${leaving ? LEAVE_MS : FADE_MS}ms` }}
     />,
     document.body,
   );
