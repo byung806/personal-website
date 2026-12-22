@@ -206,11 +206,6 @@ export function startDrops(
       } else if (hovered === i) {
         tr *= pressed === i ? 0.97 : 1.09;
         if (mouse) { tx += (mouse[0] - tx) * 0.12; ty += (mouse[1] - ty) * 0.12; }
-      } else if (hovered >= 0) {
-        const o = state[hovered];
-        const dx = tx - o.x, dy = ty - o.y, l = Math.hypot(dx, dy) || 1;
-        tx += (dx / l) * 10;
-        ty += (dy / l) * 10;
       }
       const [k, c] = tr === 0 ? [150, 22] : [60, 8.5];
       s.vx += ((tx - s.x) * k - s.vx * c) * dt;

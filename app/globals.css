@@ -136,11 +136,8 @@ body:has([data-not-found]) footer {
   50% { box-shadow: 0 0 24px 2px rgba(168, 120, 255, 0.25); border-color: rgba(200, 170, 255, 0.35); }
 }
 
-/* The homepage while it snows (components/snow). The footer sits in the snowbank the engine draws under the ground
-   drift, so it's lifted over the snow canvas. */
-footer { position: relative; z-index: 30; }
+/* The homepage while it snows (components/snow) */
 html.snow-day header nav button[aria-pressed="true"] { color: #2f5f94; }
-html.snow-day footer .text-gray-500 { color: #5d6f86; }
 
 /* /play section titles: each word is filled with its section (components/fun/section-title.tsx); rockets and letters drift slowly. */
 .title-fill {

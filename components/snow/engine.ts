@@ -11,19 +11,15 @@
 import { type Outline, outlines, topAt } from '@/components/drops/outline';
 
 const COLUMN = 2;
-const REPOSE = 0.55;
 // Snow on the cards stands steeper and settles less, so it holds a cap instead of sliding off the ends.
 const LEDGE_REPOSE = 0.8;
 const LEDGE_SETTLING = 0.03;
 const ROUNDING = 0.3;
-const SETTLING = 0.12;
 const GRAVITY = 2500;
 const GRAIN_DRAG = 0.8;
 const CURSOR_RADIUS = 10;
 const CURSOR_OFFSET = [4, 8];
-const GROUND_DEPTH = 64;
 const LEDGE_DEPTH = 26;
-const THAW_DEPTH = 22;
 const LEDGE_THAW_DEPTH = 12;
 const THAW_RATE = 0.02;
 const THAW_TIME = 60;
@@ -77,11 +73,10 @@ class Layer {
   parity = false;
   top = 0;
   bedDepth = 0;
-  filled = false;
   radius = -1;
   phases = [rand(0, Math.PI * 2), rand(0, Math.PI * 2)];
 
-  constructor(public depth: number, public open: boolean) {}
+  constructor(public depth: number) {}
 
   get count() { return this.h.length; }
   get width() { return this.h.length * COLUMN; }
@@ -121,14 +116,6 @@ class Layer {
       });
       this.bedDepth = this.bed.reduce((a, b) => Math.max(a, b), 0);
     }
-    // The ground starts with a bank of snow; ledges start bare and only gather what falls on them.
-    if (!this.filled && !this.open) {
-      this.filled = true;
-      for (let i = 0; i < count; i++) this.h[i] = this.cap[i] * 0.5;
-      this.refreshTop();
-      for (let k = 0; k < 30; k++) this.relax(REPOSE);
-      this.spill = [0, 0];
-    }
   }
 
   /// Lies over the top of a droplet, reshaped every frame as it wobbles.
@@ -146,10 +133,6 @@ class Layer {
   index(x: number) {
     const i = Math.floor((x - this.x) / COLUMN);
     return i >= 0 && i < this.h.length ? i : -1;
-  }
-
-  clamped(x: number) {
-    return Math.min(Math.max(Math.floor((x - this.x) / COLUMN), 0), this.h.length - 1);
   }
 
   centerX(i: number) { return this.x + (i + 0.5) * COLUMN; }
@@ -195,7 +178,7 @@ class Layer {
   }
 
   // Slumps slopes steeper than the angle of repose and rounds crests, measured on the snow surface over the bed,
-  // so snow slides off rounded corners. Open layers shed what slides past their ends into `spill`.
+  // so snow slides off rounded corners. What slides past the ends is shed into `spill`.
   relax(repose: number) {
     const n = this.h.length;
     if (n < 4 || this.top <= 0) return;
@@ -219,17 +202,15 @@ class Layer {
           h[i + 1] -= t;
         }
       }
-      if (this.open) {
-        if (!held[0] && h[0] > limit + 0.01) {
-          const t = (h[0] - limit) * 0.5;
-          h[0] -= t;
-          this.spill[0] += t * COLUMN;
-        }
-        if (!held[n - 1] && h[n - 1] > limit + 0.01) {
-          const t = (h[n - 1] - limit) * 0.5;
-          h[n - 1] -= t;
-          this.spill[1] += t * COLUMN;
-        }
+      if (!held[0] && h[0] > limit + 0.01) {
+        const t = (h[0] - limit) * 0.5;
+        h[0] -= t;
+        this.spill[0] += t * COLUMN;
+      }
+      if (!held[n - 1] && h[n - 1] > limit + 0.01) {
+        const t = (h[n - 1] - limit) * 0.5;
+        h[n - 1] -= t;
+        this.spill[1] += t * COLUMN;
       }
     }
     // Pulls each slope toward its neighbours' average: rounds crests and notches, leaves even slopes alone.
@@ -246,7 +227,7 @@ class Layer {
     // soft mounds instead of holding straight-sided slopes at the angle of repose.
     for (let i = 0; i < n - 1; i++) {
       if (held[i] || held[i + 1]) continue;
-      const step = (this.open ? LEDGE_SETTLING : SETTLING) * ((h[i] - bed[i]) - (h[i + 1] - bed[i + 1]));
+      const step = LEDGE_SETTLING * ((h[i] - bed[i]) - (h[i + 1] - bed[i + 1]));
       const t = step > 0 ? Math.min(step, h[i]) : Math.max(step, -h[i + 1]);
       h[i] -= t;
       h[i + 1] += t;
@@ -366,7 +347,6 @@ const PILE_FRAGMENT = `#version 300 es
   uniform float uTime;
   uniform float uWarm;
   uniform float uNight;
-  uniform float uSolid;
   out vec4 outColor;
 
   float heightAt(int row, float x) {
@@ -389,9 +369,8 @@ const PILE_FRAGMENT = `#version 300 es
     float level = heightAt(0, x);
     float bed = heightAt(1, x);
     float depth = level - y;
-    // The ground is solid snow below its drift, all the way down through the footer.
     float coverage = clamp(depth * uScale + 0.5, 0.0, 1.0)
-      * max(uSolid, clamp((y - bed) * uScale + 0.5, 0.0, 1.0) * clamp((level - bed) / 0.75, 0.0, 1.0));
+      * clamp((y - bed) * uScale + 0.5, 0.0, 1.0) * clamp((level - bed) / 0.75, 0.0, 1.0);
     if (coverage <= 0.0) discard;
 
     float slope = (heightAt(0, x + 2.0) - heightAt(0, x - 2.0)) * 0.25;
@@ -399,11 +378,10 @@ const PILE_FRAGMENT = `#version 300 es
 
     vec3 surface = mix(vec3(0.975, 0.98, 0.99), vec3(0.86, 0.9, 0.98), uNight);
     vec3 shadow = mix(vec3(0.68, 0.75, 0.86), vec3(0.42, 0.48, 0.64), uNight);
-    // Deep down (the footer) the snowpack lightens again, so the footer reads as a bright bank, not a grey band.
-    float shade = (1.0 - exp(-depth / 30.0)) * 0.32 * exp(-max(depth - 40.0, 0.0) / 160.0) + (1.0 - light) * 0.6 * exp(-depth / 5.0);
+    float shade = (1.0 - exp(-depth / 30.0)) * 0.32 + (1.0 - light) * 0.6 * exp(-depth / 5.0);
     vec3 color = mix(surface, shadow, clamp(shade, 0.0, 1.0));
     // Lit gold from the window underneath, fading up through the drift.
-    float glow = exp(-max(y - bed, 0.0) / 7.0) * uWarm * uNight * (1.0 - uSolid);
+    float glow = exp(-max(y - bed, 0.0) / 7.0) * uWarm * uNight;
     color = mix(color, vec3(1.0, 0.8, 0.52), glow * 0.7);
     // A rim along the top of the drift: cool grey by day so it reads on the pale sky, bright moonlight by night.
     color = mix(color, mix(vec3(0.62, 0.69, 0.82), vec3(1.0), uNight), exp(-depth * 1.4) * mix(0.75, 0.45, uNight));
@@ -444,7 +422,6 @@ function program(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
 // MARK: - Scene
 
 class Scene {
-  ground = new Layer(GROUND_DEPTH, false);
   ledges: { element: Element; layer: Layer; box: DOMRect | null; radius: number }[];
   flakes: Flake[] = [];
   grains: Grain[] = [];
@@ -476,7 +453,7 @@ class Scene {
   spriteData = new Float32Array(0);
 
   constructor(public root: HTMLElement, public canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
-    this.ledges = Array.from(root.querySelectorAll('[data-ledge]')).map(element => ({ element, layer: new Layer(LEDGE_DEPTH, true), box: null, radius: 0 }));
+    this.ledges = Array.from(root.querySelectorAll('[data-ledge]')).map(element => ({ element, layer: new Layer(LEDGE_DEPTH), box: null, radius: 0 }));
     this.gl = gl;
     this.sprite = program(gl, SPRITE_VERTEX, SPRITE_FRAGMENT);
     this.pile = program(gl, PILE_VERTEX, PILE_FRAGMENT);
@@ -502,7 +479,7 @@ class Scene {
   }
 
   get layers() {
-    return [this.ground, ...this.ledges.map(ledge => ledge.layer)];
+    return this.ledges.map(ledge => ledge.layer);
   }
 
   resize() {
@@ -535,9 +512,6 @@ class Scene {
       for (const m of this.motes) m.y -= scrolled;
     }
     this.place();
-    const root = this.root.getBoundingClientRect();
-    // Sunk a little below the edge so no sliver of background shows under the drift after rounding.
-    this.ground.place(root.left, root.bottom + 2, root.width);
     for (const ledge of this.ledges) {
       const drop = outlines.get(ledge.element);
       if (drop?.r === 0) { // opened, or evaporated: what lay on it goes up as powder
@@ -723,9 +697,7 @@ class Scene {
         highest = surface;
       }
     }
-    if (hit) return hit;
-    const i = this.ground.clamped(x);
-    return to >= this.ground.surface(i) ? { layer: this.ground, i } : null;
+    return hit;
   }
 
   advanceFlakes(dt: number) {
@@ -853,8 +825,8 @@ class Scene {
     // Melting nearly keeps pace with the snowfall, so the drifts level off instead of burying the page.
     const meltPace = BUILDUP * (DENSITY / THAW_BALANCE) ** THAW_EXPONENT;
     for (const layer of this.layers) {
-      layer.thaw(dt * meltPace, layer === this.ground ? THAW_DEPTH : LEDGE_THAW_DEPTH);
-      layer.relax(layer.open ? LEDGE_REPOSE : REPOSE);
+      layer.thaw(dt * meltPace, LEDGE_THAW_DEPTH);
+      layer.relax(LEDGE_REPOSE);
       if (layer.spill[0] > 1.5) {
         this.release(layer.spill[0], this.edgePoint(layer, true), [-6, 15], [0.25, 1]);
         layer.spill[0] = 0;
@@ -869,10 +841,7 @@ class Scene {
   release(area: number, [x, y]: number[], [vx, vy]: number[], [sx, sy] = [1, 1], scatter = 0) {
     if (area <= 0.02) return;
     const room = MAX_GRAINS - this.grains.length;
-    if (room <= 0) {
-      this.ground.deposit(area, x);
-      return;
-    }
+    if (room <= 0) return;
     const count = Math.min(room, Math.max(1, Math.min(6, Math.floor(area / 3))));
     const share = area / count;
     for (let k = 0; k < count; k++) {
@@ -890,7 +859,7 @@ class Scene {
 
   /// Snow that lands past the end of a ledge drops off that end instead.
   dropPast(layer: Layer, area: number, x: number, vx: number) {
-    if (!layer.open || area <= 0.05) return;
+    if (area <= 0.05) return;
     const left = x < layer.x + layer.width / 2;
     this.release(area, this.edgePoint(layer, left), [vx, 10], [0.25, 1]);
   }
@@ -931,7 +900,7 @@ class Scene {
     const touched = this.layers.filter(layer =>
       bottom >= layer.y - layer.top - 1 && top <= layer.y + layer.bedDepth
       && right >= layer.x && left <= layer.x + layer.width
-      && (layer === this.ground || layer.top > 0.01));
+      && layer.top > 0.01);
     if (!touched.length) return;
     if (distance > 400) {
       for (const layer of touched) this.carve(layer, center, [0, 0], 0, true);
@@ -1029,10 +998,8 @@ class Scene {
     gl.uniform1i(u.uHeights, 0);
     gl.activeTexture(gl.TEXTURE0);
     for (const layer of this.layers) {
-      // The ground is drawn even when bare: it's the solid snowbank the footer sits in.
-      const solid = layer === this.ground;
-      const bottom = solid ? this.offset + this.canvasHeight : layer.y + layer.bedDepth;
-      if (layer.top <= 0.05 && !solid) continue;
+      const bottom = layer.y + layer.bedDepth;
+      if (layer.top <= 0.05) continue;
       // Ledges scrolled off the canvas keep melting but aren't drawn.
       if (bottom < this.offset || layer.y - layer.top - 2 > this.offset + this.canvasHeight) continue;
       let texture = this.textures.get(layer);
@@ -1045,9 +1012,8 @@ class Scene {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.uniform1i(u.uCount, layer.count);
-      gl.uniform1f(u.uWarm, layer === this.ground ? 0.35 : 1);
+      gl.uniform1f(u.uWarm, 1);
       gl.uniform2f(u.uOrigin, layer.x, layer.y);
-      gl.uniform1f(u.uSolid, solid ? 1 : 0);
       gl.uniform4f(u.uRect, layer.x, layer.y - layer.top - 2, layer.x + layer.width, bottom);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
