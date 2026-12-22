@@ -141,10 +141,6 @@ class Layer {
       this.bed[i] = drop.r * 1.1 - topAt(drop, this.centerX(i) - drop.x);
       this.bedDepth = Math.max(this.bedDepth, this.bed[i]);
     }
-    if (!this.filled) { // it has been snowing for a while already
-      this.filled = true;
-      for (let i = 0; i < this.count; i++) this.h[i] = Math.max(0, this.cap[i] * 0.55 * (1 - ((this.centerX(i) - drop.x) / (drop.r * 0.66)) ** 4));
-    }
   }
 
   index(x: number) {
@@ -550,7 +546,6 @@ class Scene {
           if (layer.h[i] > 0.5) this.lift(layer.centerX(i), layer.surface(i), Math.random() < 0.5 ? -0.25 : 0.25);
           layer.h[i] = 0;
         }
-        layer.filled = false;
         ledge.box = null;
         continue;
       }
