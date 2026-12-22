@@ -1,75 +1,32 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
+import { useRef, useState } from 'react';
 
-interface ReelClipProps {
-  /** File name in /p/reels, shared by the mp4 and its poster jpg. */
-  name: string;
-  title: string;
-  url: string;
-}
-
-/** A muted vertical excerpt that plays while it is on screen. */
-export function ReelClip({ name, title, url }: ReelClipProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const stoppedByViewer = useRef(false);
+/** A whole reel. It's a still until it's pressed, then it plays with its sound and stops any other one. */
+export function Reel({ name, title }: { /** File name in /p/reels, for the mp4 and its still. */ name: string; title: string }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
   const [playing, setPlaying] = useState(false);
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    stoppedByViewer.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) video.pause();
-      else if (!stoppedByViewer.current) video.play().catch(() => {});
-    }, { threshold: 0.35 });
-    observer.observe(video);
-    return () => observer.disconnect();
-  }, []);
-
   const toggle = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    stoppedByViewer.current = !video.paused;
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
+    const el = video.current!;
+    if (!el.paused) return el.pause();
+    document.querySelectorAll<HTMLVideoElement>('.reel video').forEach((other) => other !== el && other.pause());
+    el.play().catch(() => {});
   };
 
   return (
-    <figure>
-      <div className="relative aspect-[9/16] overflow-hidden rounded-xl bg-black">
+    <figure className="reel">
+      <button type="button" onClick={toggle} aria-label={`${playing ? 'Pause' : 'Play'} ${title}`} data-playing={playing || undefined}>
         <video
-          ref={videoRef}
-          src={`/p/reels/${name}.mp4`}
-          poster={`/p/reels/${name}.jpg`}
-          aria-label={`Silent clip from ${title}`}
-          className="absolute inset-0 h-full w-full object-cover"
-          muted
-          loop
-          playsInline
-          preload="none"
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          ref={video} src={`/p/reels/${name}.mp4`} poster={`/p/reels/${name}.jpg`} playsInline preload="none"
+          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={(e) => e.currentTarget.load()}
+          onTimeUpdate={(e) => { bar.current!.style.transform = `scaleX(${e.currentTarget.currentTime / e.currentTarget.duration || 0})`; }}
         />
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={`${playing ? 'Pause' : 'Play'} ${title}`}
-          className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
-        >
-          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-        </button>
-      </div>
-      <figcaption className="mt-4 text-sm leading-relaxed text-[rgb(90,96,112)] dark:text-gray-400">
-        <a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-[rgb(18,18,19)] underline underline-offset-4 dark:text-gray-200">
-          {title}
-        </a>
-      </figcaption>
+        <svg viewBox="0 0 24 24" aria-hidden><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11.2-6.8a1 1 0 0 0 0-1.72L9.5 4.34A1 1 0 0 0 8 5.2Z" /></svg>
+        <span ref={bar} className="reel-bar" />
+      </button>
+      <figcaption>{title}</figcaption>
     </figure>
   );
-}
-
-export function ReelRow({ children }: { children: React.ReactNode }) {
-  return <div className="my-14 grid max-w-[760px] gap-x-6 gap-y-10 sm:grid-cols-2 md:my-16">{children}</div>;
 }

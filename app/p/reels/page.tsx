@@ -1,75 +1,29 @@
 import CaseStudyLayout from '@/components/case-study/layout';
-import { CaseStudySection, CaseStudyText, CaseStudyHighlight } from '@/components/case-study/section';
-import { CaseStudySingleImage } from '@/components/case-study/single-image';
-import { ReelClip, ReelRow } from '@/components/reels/reel-clip';
+import { CaseStudySection, CaseStudyText } from '@/components/case-study/section';
+import { Reel } from '@/components/reels/reel-clip';
 import { projects } from '@/content/projects';
+
+/** The six most watched, in order (Instagram, TikTok and YouTube views added up, December 22, 2026). */
+const reels = [
+  ['wood', 'How a piece of wood dates the Vikings'],
+  ['sea', 'Why square waves are dangerous'],
+  ['sealion', 'How a sea lion handcuffs a diver'],
+  ['ice', 'The ice that remembers Rome'],
+  ['shell', 'The seashell that remembers longer years'],
+  ['rice', 'How a rice cooker knows when to stop'],
+];
 
 export default function ReelsCaseStudy() {
   return (
     <CaseStudyLayout project={projects.reels} intro={
       <CaseStudySection>
         <CaseStudyText>
-          Solid Mocha is an account where I post explainers that are about a minute long, on things like how a zipper
-          locks. I work on the script, and AI writes the code for the 3D animation. I&apos;ve
-          posted <CaseStudyHighlight>17 since December 14</CaseStudyHighlight>.
+          I work on the scripts, and Claude writes the code that builds and animates each scene. These six
+          have been watched the most.
         </CaseStudyText>
       </CaseStudySection>
     }>
-      <ReelRow>
-        <ReelClip
-          name="wood"
-          title="How a piece of wood dates the Vikings"
-          url="https://www.youtube.com/watch?v=IIlFeAS-jLY"
-        />
-        <ReelClip
-          name="sea"
-          title="Why square waves are dangerous"
-          url="https://www.youtube.com/watch?v=1G-gliJPITQ"
-        />
-      </ReelRow>
-      <p className="-mt-6 mb-14 text-sm leading-relaxed text-[rgb(90,96,112)] dark:text-gray-400 md:mb-16">
-        Silent clips. The titles link to the full reels.
-      </p>
-
-      <CaseStudySection title="How I make one">
-        <CaseStudyText>
-          I built a local web app for this. It takes a script, records the narration with an AI voice, and plans the
-          shots around when each word is spoken. Claude writes the scene in Three.js, and my Mac renders it frame by
-          frame.
-        </CaseStudyText>
-        <CaseStudyText>
-          None of it is generated video. The objects are all built in code, so when a shot is wrong I can leave a note on
-          it and have that part changed. Claude also gets sheets of frames from its own render and fixes the shots that
-          are hard to follow.
-        </CaseStudyText>
-      </CaseStudySection>
-
-      <CaseStudySingleImage
-        src="/p/reels/contact-sheet.jpg"
-        alt="Eighteen frames from a reel about rocks that slide across a dry lakebed"
-        aspectRatio="auto"
-        caption="One of those sheets, from a reel about rocks that slide across a dry lakebed."
-      />
-
-      <CaseStudySection title="Switching renderers">
-        <CaseStudyText>
-          The first drafts of the zipper and Northern Lights reels were made in Blender. A small Northern Lights draft
-          took 33 minutes. I tried the same reel in Three.js, liked how it looked, and switched.
-        </CaseStudyText>
-      </CaseStudySection>
-
-      <ReelRow>
-        <ReelClip
-          name="zipper"
-          title="How a zipper locks its teeth"
-          url="https://www.youtube.com/watch?v=v5HVvNxjR-E"
-        />
-        <ReelClip
-          name="quartz"
-          title="How a rock keeps time in your watch"
-          url="https://www.youtube.com/watch?v=i-prijUkOPU"
-        />
-      </ReelRow>
+      <div className="reels">{reels.map(([name, title]) => <Reel key={name} name={name} title={title} />)}</div>
     </CaseStudyLayout>
   );
 }

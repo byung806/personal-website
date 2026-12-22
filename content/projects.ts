@@ -38,15 +38,12 @@ export const projects: Record<string, ProjectMetadata> = {
     },
     reels: {
         id: 'reels',
-        title: 'Solid Mocha',
-        subtitle: 'AI EXPLAINER REELS',
-        tagline: 'Short 3D explainers, animated with code that AI writes.',
+        title: '3D Explainers',
+        subtitle: 'SHORT VIDEOS',
+        tagline: 'One-minute videos about how things work.',
         year: '2026',
         role: 'Creator',
         tools: ['Three.js', 'Claude', 'Node.js', 'FFmpeg'],
-        links: [
-            { label: 'TikTok', url: 'https://www.tiktok.com/@solid.mocha' },
-        ],
     },
     runway: {
         id: 'runway',
