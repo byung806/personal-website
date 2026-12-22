@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-/** White text with a difference blend, so it inverts against whatever is behind it (light or dark). */
+/** A solid pill, so it reads over a painting as well as over the white page. */
 export default function StickyBackButton() {
   const [visible, setVisible] = useState(true);
 
@@ -31,11 +31,11 @@ export default function StickyBackButton() {
 
   return (
     <div
-      className={`fixed top-0 z-40 px-6 md:px-10 lg:px-16 py-6 md:py-8 pointer-events-none transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'} mix-blend-difference`}
+      className={`fixed top-0 z-40 px-6 md:px-10 lg:px-16 py-4 md:py-6 pointer-events-none transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`}
     >
       <Link
         href="/"
-        className={`flex items-center text-sm font-medium uppercase tracking-wide transition-colors pointer-events-auto text-white hover:text-white/70`}
+        className={`flex items-center rounded-full bg-white px-4 py-2 font-sans text-[15px] font-[550] text-[#17161a] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-transform active:scale-[0.97] pointer-events-auto`}
       >
         ← Projects
       </Link>

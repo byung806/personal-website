@@ -7,12 +7,11 @@ interface ReelClipProps {
   /** File name in /p/reels, shared by the mp4 and its poster jpg. */
   name: string;
   title: string;
-  note?: string;
   url: string;
 }
 
 /** A muted vertical excerpt that plays while it is on screen. */
-export function ReelClip({ name, title, note, url }: ReelClipProps) {
+export function ReelClip({ name, title, url }: ReelClipProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stoppedByViewer = useRef(false);
   const [playing, setPlaying] = useState(false);
@@ -66,7 +65,6 @@ export function ReelClip({ name, title, note, url }: ReelClipProps) {
         <a href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-[rgb(18,18,19)] underline underline-offset-4 dark:text-gray-200">
           {title}
         </a>
-        {note && <span className="block">{note}</span>}
       </figcaption>
     </figure>
   );

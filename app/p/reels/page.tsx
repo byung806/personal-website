@@ -19,18 +19,16 @@ export default function ReelsCaseStudy() {
         <ReelClip
           name="wood"
           title="How a piece of wood dates the Vikings"
-          note="About 40,000 views"
           url="https://www.youtube.com/watch?v=IIlFeAS-jLY"
         />
         <ReelClip
           name="sea"
           title="Why square waves are dangerous"
-          note="About 35,000 views"
           url="https://www.youtube.com/watch?v=1G-gliJPITQ"
         />
       </ReelRow>
       <p className="-mt-6 mb-14 text-sm leading-relaxed text-[rgb(90,96,112)] dark:text-gray-400 md:mb-16">
-        Silent clips. The titles link to the full reels. Views are from YouTube, Instagram and TikTok, checked around December 20.
+        Silent clips. The titles link to the full reels.
       </p>
 
       <CaseStudySection title="How I make one">
@@ -72,18 +70,6 @@ export default function ReelsCaseStudy() {
           url="https://www.youtube.com/watch?v=i-prijUkOPU"
         />
       </ReelRow>
-
-      <CaseStudySection title="What people watched">
-        <CaseStudyText>
-          Northern Lights was one of the first I posted, and <CaseStudyHighlight>almost half</CaseStudyHighlight> of the
-          people who saw it on Instagram skipped it. For the wood reel it was 14%.
-        </CaseStudyText>
-        <CaseStudyText>
-          Most of my reels stop at around 2,000 views on Instagram. The wood and square waves ones got about 8,700 and
-          7,200 there, and more on YouTube. Both leave their main question open until close to the end, so I&apos;m
-          trying that again. Two reels isn&apos;t much to go on yet.
-        </CaseStudyText>
-      </CaseStudySection>
     </CaseStudyLayout>
   );
 }
