@@ -5,7 +5,7 @@ const PICTURE = 768;
 const REST = [0.62, 0.66, 0.74];
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
-export type Drops = { open: (index: number) => void; hover: (index: number) => void; stop: () => void };
+export type Drops = { open: (index: number) => void; hover: (index: number) => void; press: (index: number) => void; stop: () => void };
 
 /**
  * Runs the droplets on `canvas`, which covers `stage`. Returns null when the browser can't draw them quickly (no
@@ -73,6 +73,7 @@ export function startDrops(
   let mouse: [number, number] | null = null;
   let focused = -1;
   let opened = -1;
+  let pressed = -1;
 
   const move = (e: PointerEvent) => { mouse = e.pointerType === 'mouse' ? [e.clientX, e.clientY + scrollY] : null; };
   const leave = () => { mouse = null; };
@@ -125,7 +126,7 @@ export function startDrops(
         tx += Math.cos(a) * W * 0.5;
         ty += Math.sin(a) * innerHeight * 0.5;
       } else if (hovered === i) {
-        tr *= 1.09;
+        tr *= pressed === i ? 0.97 : 1.09;
         if (mouse) { tx += (mouse[0] - tx) * 0.12; ty += (mouse[1] - ty) * 0.12; }
       } else if (hovered >= 0) {
         const o = state[hovered];
@@ -170,6 +171,8 @@ export function startDrops(
   })).then(() => {
     if (stopped) return;
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    // they land one after another, each with a wobble
+    state.forEach((s, i) => { if (i !== from) setTimeout(() => { s.vr -= s.r * 1.9; s.vy += s.r * 0.8; }, i * 55); });
     draw(performance.now());
     onReady();
   }, onSlow);
@@ -177,6 +180,7 @@ export function startDrops(
   return {
     open: (i) => { opened = i; },
     hover: (i) => { focused = i; },
+    press: (i) => { pressed = i; },
     stop: () => {
       stopped = true;
       cancelAnimationFrame(frame);

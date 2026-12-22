@@ -66,6 +66,9 @@ export default function Drops() {
           style={place(item)}
           onClick={(e) => open(e, i)}
           onPointerEnter={() => warm(i)}
+          onPointerDown={() => engine.current?.press(i)}
+          onPointerUp={() => engine.current?.press(-1)}
+          onPointerLeave={() => engine.current?.press(-1)}
           onFocus={(e) => { warm(i); if (e.currentTarget.matches(':focus-visible')) engine.current?.hover(i); }}
           onBlur={() => engine.current?.hover(-1)}
         >

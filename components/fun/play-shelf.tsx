@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
+import GlobeShelf from '@/components/globes/globe-shelf';
 import { ChristmasIcon, PomodoroIcon, GuestbookIcon, LaunchpadIcon, LettersIcon, PaperTownIcon, type IconProps } from '@/components/fun/play-icons';
 
 const NAMES = ['letters', 'christmas', 'guestbook', 'rockets', 'paper town', 'pomodoro'] as const;
@@ -99,18 +100,21 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
   const router = useRouter();
   const routeIndex = SLUGS.indexOf(pathname.split('/')[2] as typeof SLUGS[number]);
   const railRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState<number>(routeIndex >= 0 ? routeIndex : IDS.indexOf('christmas'));
+  // Snow globes when the browser can draw them quickly; the flat tiles are the fallback
+  const [look, setLook] = useState<'waiting' | 'globes' | 'tiles'>('waiting');
   const [opening, setOpening] = useState<Opening | null>(null);
   const [pops, setPops] = useState<number[]>(() => NAMES.map(() => 0));
   const reduce = useReducedMotion();
+  useEffect(() => { if (reduce) setLook('tiles'); }, [reduce]);
 
   const goTo = useCallback((index: number, initial = false) => {
+    setActive(index);
     const rail = railRef.current;
     const card = rail?.querySelectorAll<HTMLElement>('[data-play-card]')[index];
     if (!rail || !card) return;
     const left = card.offsetLeft - rail.offsetLeft - (rail.clientWidth - card.clientWidth) / 2;
     rail.scrollTo({ left, behavior: initial || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    setActive(index);
   }, []);
 
   // the rail starts on the opened experiment's tile (so the circle shrinks back into it), else christmas; the old
@@ -134,7 +138,8 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const rail = railRef.current;
-    if (!rail) return;
+    if (!rail || look !== 'tiles') return;
+    goTo(active, true);
     const update = () => {
       const cards = rail.querySelectorAll<HTMLElement>('[data-play-card]');
       const center = rail.scrollLeft + rail.clientWidth / 2;
@@ -149,16 +154,20 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
     window.addEventListener('resize', update);
     update();
     return () => { rail.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the tiles take over
+  }, [look]);
 
-
+  const enter = (index: number, x: number, y: number) => {
+    if (opening) return;
+    setOpening({ index, x, y, phase: reduce ? 'open' : 'growing' });
+    router.push(`/play/${SLUGS[index]}`, { scroll: false });
+  };
   const open = (index: number) => (e: MouseEvent<HTMLButtonElement>) => {
     if (index !== active) { goTo(index); return; }
     const box = e.currentTarget.getBoundingClientRect();
     // a keyboard "click" has no pointer position: grow from the tile's centre
     const x = e.detail ? e.clientX : box.left + box.width / 2, y = e.detail ? e.clientY : box.top + box.height / 2;
-    setOpening({ index, x, y, phase: reduce ? 'open' : 'growing' });
-    router.push(`/play/${SLUGS[index]}`, { scroll: false });
+    enter(index, x, y);
   };
   const close = useCallback(() => setOpening((o) => (o && (o.phase === 'open' || o.phase === 'growing') ? { ...o, phase: reduce ? 'shrinking' : 'closing' } : o)), [reduce]);
 
@@ -180,7 +189,7 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('message', onMessage); };
   }, [opening, close]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (opening || (e.target instanceof HTMLElement && e.target.closest('input, textarea, a'))) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -196,6 +205,7 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <motion.main
+        onKeyDown={onKeyDown}
         className="play-gallery relative flex min-h-[100svh] flex-col justify-center overflow-hidden text-white"
         animate={{ backgroundColor: TINT[active] }}
         transition={{ duration: 0.6, ease: 'easeOut' }}
@@ -206,9 +216,21 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
         </svg>
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_55%,rgba(255,255,255,0.22),transparent_75%)]" />
 
-        <div ref={railRef} onKeyDown={onKeyDown} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-2 overflow-x-auto overscroll-x-contain py-14 md:gap-4">
+        {look !== 'tiles' && (
+          <GlobeShelf
+            names={NAMES}
+            active={active}
+            inside={!!opening && opening.phase !== 'shrinking'}
+            asleep={opening?.phase === 'open'}
+            onShow={setActive}
+            onOpen={enter}
+            onReady={() => setLook('globes')}
+            onFail={() => setLook('tiles')}
+          />
+        )}
+        {look === 'tiles' && <div ref={railRef} tabIndex={0} aria-label="Play experiments, scroll horizontally" className="play-card-rail scrollbar-hide relative flex snap-x snap-mandatory items-center gap-2 overflow-x-auto overscroll-x-contain py-14 md:gap-4">
           {NAMES.map((name, index) => <Tile key={name} index={index} active={active === index} pop={pops[index]} asleep={opening?.phase === 'open'} onOpen={open(index)} />)}
-        </div>
+        </div>}
 
         <nav aria-label="Choose experiment" className="absolute inset-x-0 bottom-[max(1.5rem,6svh)] flex items-center justify-center gap-1">
           {NAMES.map((name, index) => {

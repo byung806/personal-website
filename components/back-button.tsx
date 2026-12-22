@@ -35,9 +35,9 @@ export default function StickyBackButton() {
     >
       <Link
         href="/"
-        className={`flex items-center rounded-full bg-white px-4 py-2 font-sans text-[15px] font-[550] text-[#17161a] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] transition-transform active:scale-[0.97] pointer-events-auto`}
+        className={`flex items-center rounded-full bg-white px-4 py-2 font-sans text-[15px] font-[550] text-[#17161a] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] pill pointer-events-auto`}
       >
-        ← Projects
+        <span aria-hidden className="pill-arrow mr-1">←</span> Projects
       </Link>
     </div>
   );
