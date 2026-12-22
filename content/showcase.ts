@@ -25,7 +25,7 @@ export const showcase: ShowcaseItem[] = [
   { id: 'reels', color: '#a85a3a', desktop: [0.815, 0.29, 0.106], phone: [0.26, 1.15, 0.2],
     media: { kind: 'video', src: '/p/reels/zipper', ratio: 9 / 16 } },
   { id: 'echo', color: '#2a2430', desktop: [0.3, 0.665, 0.11], phone: [0.73, 1.55, 0.21],
-    media: { kind: 'video', src: `${media}/echo`, ratio: 1.3 } },
+    media: { kind: 'video', src: `${media}/echo`, ratio: 1.1 } },
   { id: 'first-light', color: '#3b3278', desktop: [0.503, 0.765, 0.088], phone: [0.28, 1.68, 0.19],
     media: { kind: 'video', src: `${media}/first-light`, ratio: 1.25 } },
   { id: 'eeg-classification', color: '#33788c', desktop: [0.702, 0.67, 0.104], phone: [0.73, 2.1, 0.2],

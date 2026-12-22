@@ -92,7 +92,7 @@ export function startDrops(
     // Too slow for this machine: draw fewer pixels, then give up and leave the plain images
     if (gap < 250 && opened < 0) {
       counted++;
-      if (gap > 24) slow++;
+      if (gap > 42) slow++; // a steady 30 fps (Safari in Low Power Mode) is fine
       if (counted === 90) {
         if (slow > 45) {
           if (quality <= 0.5) return onSlow();

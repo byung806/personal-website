@@ -303,7 +303,7 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
     age += gap;
     if (gap < 250 && age > 1500) { // too slow for this machine: fewer pixels, then give up
       counted++;
-      if (gap > 24) slow++;
+      if (gap > 42) slow++; // a steady 30 fps (Safari in Low Power Mode) is fine
       if (counted === 90) {
         if (slow > 45) {
           if (quality < 0.55) return onSlow();

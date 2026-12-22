@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
 import GlobeShelf from '@/components/globes/globe-shelf';
@@ -181,7 +181,7 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
   }, [opening?.phase]);
   useEffect(() => {
     if (!opening) return;
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     // an experiment in an iframe (the paper town) has the keyboard: it posts its Escape up
     const onMessage = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data?.papercraft === 'escape') close(); };
     window.addEventListener('keydown', onKey);
@@ -189,7 +189,7 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('message', onMessage); };
   }, [opening, close]);
 
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+  const onKeyDown = (e: KeyboardEvent) => {
     if (opening || (e.target instanceof HTMLElement && e.target.closest('input, textarea, a'))) return;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -198,6 +198,15 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
   };
 
 
+  // on the window: the globes are a canvas, so nothing in the shelf has focus after a click
+  const keys = useRef(onKeyDown);
+  keys.current = onKeyDown;
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
+
   const shown = (index: number) => opening?.index === index && opening.phase === 'open';
   const mounted = (index: number) => opening?.index === index && (opening.phase === 'open' || opening.phase === 'closing');
   const radius = opening ? Math.hypot(Math.max(opening.x, window.innerWidth - opening.x), Math.max(opening.y, window.innerHeight - opening.y)) + 8 : 0;
@@ -205,7 +214,6 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <motion.main
-        onKeyDown={onKeyDown}
         className="play-gallery relative flex min-h-[100svh] flex-col justify-center overflow-hidden text-white"
         animate={{ backgroundColor: TINT[active] }}
         transition={{ duration: 0.6, ease: 'easeOut' }}
