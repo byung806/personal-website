@@ -1,5 +1,6 @@
 import CaseStudyLayout from '@/components/case-study/layout';
 import { CaseStudySection, CaseStudyText, CaseStudyHighlight } from '@/components/case-study/section';
+import Map from '@/components/minion/map';
 import Texts from '@/components/minion/texts';
 import { projects } from '@/content/projects';
 
@@ -23,6 +24,16 @@ export default function MinionCaseStudy() {
         <figcaption className="mt-8 text-sm leading-relaxed text-[rgb(90,96,112)]">
           These are our real texts. I took out links, booking codes, a company&apos;s name and parts of the long ones.
         </figcaption>
+      </figure>
+
+      <CaseStudySection title="How it works">
+        <CaseStudyText>
+          I made a dashboard so I can see what it&apos;s doing. Here it&apos;s replaying two of the chats above, the flight
+          check-in and the final that moved.
+        </CaseStudyText>
+      </CaseStudySection>
+      <figure className="mb-16 md:mb-24">
+        <Map />
       </figure>
 
       <CaseStudySection title="When to text me">

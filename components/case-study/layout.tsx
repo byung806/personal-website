@@ -1,8 +1,8 @@
 import Image from 'next/image';
 import { ProjectMetadata } from '@/content/projects';
 import { showcase } from '@/content/showcase';
+import Link from 'next/link';
 import { ReactNode } from 'react';
-import NextProject from './next-project';
 import PaintedHero from './painted-hero';
 
 function MetadataPanel({ logo, year, role, team, tools, links, project, cols = 2 }: {
@@ -75,7 +75,7 @@ export default function CaseStudyLayout({ project, intro, children }: CaseStudyL
         </div>
       </div>
 
-      <NextProject after={project.id} />
+      <Link href="/" className="all-projects"><span aria-hidden>←</span> All projects</Link>
     </div>
   );
 }

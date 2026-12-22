@@ -322,6 +322,25 @@ body:has(.hero[data-flown]) .pill { animation: hero-words .5s var(--ease-out) .1
 @media (hover: hover) and (pointer: fine) { .texts-list button:hover :is(b, span) { opacity: .8; } }
 @media (prefers-reduced-motion: reduce) { .trip-text { transition: none; } .typing i { animation: none; } }
 
+/* A recording of Minion's dashboard (components/minion/map.tsx). On a phone it's bigger than the screen and follows the work. */
+.map-view { overflow: hidden; border-radius: 22px; background: #f6f7f9; box-shadow: inset 0 0 0 1px #e6e8ee; }
+.map-view video { display: block; width: 100%; aspect-ratio: 1840 / 1174; }
+.map dl { display: grid; margin-top: 1.5rem; }
+.map dl > div { display: grid; grid-template-columns: 13.5rem 1fr; gap: 1.5rem; padding: 1.1rem 0; }
+.map dl > div + div { border-top: 1px solid #e8e8ec; }
+.map dt { font-size: 1.125rem; font-weight: 550; line-height: 1.4; color: #17161a; }
+.map dt button { text-align: left; font-weight: inherit; }
+.map dt button:focus-visible { outline: 3px solid #17161a; outline-offset: 3px; border-radius: 4px; }
+.map dd { max-width: 58ch; font-size: 1.0625rem; line-height: 1.6; color: rgb(90, 96, 112); }
+.map :is(dt, dd) { opacity: .62; transition: opacity .3s; }
+.map [data-busy] :is(dt, dd) { opacity: 1; }
+@media (max-width: 767px) {
+  .map-view { margin: 0 -1.25rem; border-radius: 0; box-shadow: none; }
+  .map-view video { width: 230%; max-width: none; transform: translateX(calc(var(--x) * -56.5%)); transition: transform .9s cubic-bezier(.45, 0, .15, 1); }
+  .map dl > div { grid-template-columns: 1fr; gap: .25rem; }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 767px) { .map-view video { width: 100%; transform: none; } }
+
 /* Reels (components/reels/reel-clip.tsx): a grid, or a row to swipe through on a phone */
 .reels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem 1.25rem; }
 .reel button { position: relative; display: block; width: 100%; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 18px; background: #000; transition: transform .16s var(--ease-out); }
@@ -370,13 +389,12 @@ body:has(.hero[data-flown]) .pill { animation: hero-words .5s var(--ease-out) .1
 @media (hover: hover) and (pointer: fine) { .pill:hover { transform: translateY(-1px); box-shadow: 0 14px 30px -8px rgba(0, 0, 0, .5); } .pill:active { transform: scale(.96); } .pill:hover .pill-arrow { transform: translateX(-3px); } }
 .pill { transition: transform .16s var(--ease-out), box-shadow .2s ease; }
 .pill-arrow { display: inline-block; transition: transform .2s var(--ease-out); }
-.hero-label button:focus-visible, .pill:focus-visible, .next-project:focus-visible { outline: 3px solid #17161a; outline-offset: 3px; }
-.next-project { position: relative; display: grid; place-items: center; height: 58svh; min-height: 340px; margin: 0 .75rem .75rem; overflow: hidden; border-radius: 22px; color: #fff; text-align: center; }
-.next-painting { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .8s cubic-bezier(.23, 1, .32, 1); }
-.next-project:hover .next-painting { transform: scale(1.04); }
-.next-project::after { content: ''; position: absolute; inset: 0; background: rgba(14, 12, 28, .3); }
-.next-project span { position: relative; z-index: 1; padding: 0 1.5rem; }
-@media (prefers-reduced-motion: reduce) { .hero[data-flown] :is(.hero-title, .hero-label), .hero-label :is(.hero-arrow path, .hero-stroke) { animation: none !important; } .next-painting, .drop img { transition: none; } }
+.all-projects { display: block; width: fit-content; margin: 0 auto 6rem; padding: .5rem 1rem; border-radius: 14px; font: 550 clamp(1.9rem, 4vw, 3rem)/1.2 var(--font-sans); letter-spacing: -.025em; color: #17161a; transition: transform .16s var(--ease-out); }
+.all-projects span { display: inline-block; margin-right: .12em; transition: transform .25s var(--ease-out); }
+.all-projects:active { transform: scale(.98); }
+@media (hover: hover) and (pointer: fine) { .all-projects:hover span { transform: translateX(-.18em); } }
+.hero-label button:focus-visible, .pill:focus-visible, .all-projects:focus-visible { outline: 3px solid #17161a; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .hero[data-flown] :is(.hero-title, .hero-label), .hero-label :is(.hero-arrow path, .hero-stroke) { animation: none !important; } .drop img { transition: none; } }
 
 /* /play as snow globes (components/globes) */
 .globes { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; }
