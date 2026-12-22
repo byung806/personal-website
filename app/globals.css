@@ -136,71 +136,11 @@ body:has([data-not-found]) footer {
   50% { box-shadow: 0 0 24px 2px rgba(168, 120, 255, 0.25); border-color: rgba(200, 170, 255, 0.35); }
 }
 
-/* The homepage while it snows (components/snow). Snow day: a pale winter sky with a low sun in the top right, and
-   the cards casting soft cool shadows. Snow night, for visitors in dark mode: an ink-blue sky, moonlight from the
-   top left, a warm glow low on the horizon, film grain, and the cards lit like windows. The skies are faded in with
-   pseudo-elements (night ::before, day ::after), since gradients can't transition. */
-body::before,
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.9s ease;
-}
-body::before {
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E"),
-    radial-gradient(ellipse 70% 45% at 12% -8%, rgba(150, 170, 230, 0.16), transparent 70%),
-    radial-gradient(ellipse 120% 55% at 50% 118%, rgba(255, 150, 70, 0.22), transparent 62%),
-    radial-gradient(ellipse 90% 80% at 50% 45%, transparent 55%, rgba(3, 5, 12, 0.55)),
-    linear-gradient(180deg, #080c17 0%, #0f1526 55%, #1a1a28 100%);
-}
-body::after {
-  background:
-    radial-gradient(ellipse 55% 45% at 88% -6%, rgba(255, 220, 180, 0.55), transparent 70%),
-    radial-gradient(ellipse 120% 50% at 50% 115%, rgba(255, 255, 255, 0.7), transparent 65%),
-    linear-gradient(180deg, #c6d4e4 0%, #d9e2ed 45%, #ecf0f4 100%);
-}
-html.snow-night body::before { opacity: 1; }
-html.snow-day body::after { opacity: 1; }
-
-#home h1,
-#home h1 + p,
-footer p,
-footer a,
-footer button svg {
-  transition: color 0.9s ease, opacity 0.9s ease;
-}
-html.snow-night #home h1 { color: #f4ead6; }
-html.snow-night #home h1 + p { color: rgba(232, 222, 204, 0.62); }
-html.snow-night header nav .text-black { color: #f4ead6; }
-html.snow-night header nav [class*="text-black/35"] { color: rgba(244, 234, 214, 0.42); }
-html.snow-night header nav [class*="text-black/35"]:hover { color: rgba(244, 234, 214, 0.8); }
-html.snow-day header nav button[aria-pressed="true"] { color: #3f6c9e; }
-html.snow-night header nav button[aria-pressed="true"] {
-  color: #ffd79a;
-  filter: drop-shadow(0 0 6px rgba(255, 190, 110, 0.65));
-}
-/* On the homepage the footer sits in the snowbank the engine draws under the ground drift, so it's lifted over the
-   snow canvas, and stays dark ink on the snow even at night. */
+/* The homepage while it snows (components/snow). The footer sits in the snowbank the engine draws under the ground
+   drift, so it's lifted over the snow canvas. */
 footer { position: relative; z-index: 30; }
+html.snow-day header nav button[aria-pressed="true"] { color: #2f5f94; }
 html.snow-day footer .text-gray-500 { color: #5d6f86; }
-html.snow-night footer .text-gray-500 { color: #4d5a76; }
-html.snow-night footer .text-gray-900 { color: #1f2a44; }
-
-[data-ledge] { transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.9s ease; }
-html.snow-day [data-ledge] {
-  box-shadow: 0 22px 44px -22px rgba(36, 58, 92, 0.45), 0 2px 6px rgba(36, 58, 92, 0.08);
-}
-html.snow-night [data-ledge] {
-  box-shadow:
-    0 0 0 1px rgba(255, 214, 160, 0.1),
-    0 0 40px rgba(255, 170, 90, 0.16),
-    0 24px 90px -12px rgba(255, 150, 70, 0.3);
-}
 
 /* /play section titles: each word is filled with its section (components/fun/section-title.tsx); rockets and letters drift slowly. */
 .title-fill {
@@ -253,27 +193,49 @@ html.snow-night [data-ledge] {
 }
 .drop:hover img { transform: scale(1.05); }
 .drops[data-live] .drop img { opacity: 0; }
+:is(.drops[data-leaving], .drops[data-arriving]) .drop img { opacity: 0; transition: none; }
 .drop [data-label] {
   position: absolute; left: 50%; top: calc(100% + 12px); width: 240px; margin-left: -120px;
   text-align: center; font: 550 15px/1.2 var(--font-sans); color: #17161a; transition: opacity .25s ease;
 }
 .drops[data-leaving] [data-label], .drops-page:has([data-leaving]) > :not(.drops) { opacity: 0; }
 @media (hover: hover) and (pointer: fine) { .drops:not([data-leaving]):has(.drop:hover) .drop:not(:hover) [data-label] { opacity: .4; } }
-.drops-page > :not(.drops) { transition: opacity .25s ease; }
+.drops-page > :not(.drops), header { transition: opacity .25s ease; }
+body:has(.drops[data-leaving]) header { opacity: 0; }
+.drops[data-arriving] [data-label], .drops-page:has([data-arriving]) > :not(.drops), body:has(.drops[data-arriving]) header { opacity: 0; transition: none; }
 body:has(.drops-page) { background: #dcdfe6; }
+html.snow-day body:has(.drops-page) { background: #e9eef5; }
+html.snow-day .drops-page { background: linear-gradient(135deg, #d4e1ef, #b3bccb); }
 
-/* Project pages (components/case-study/painted-hero.tsx): the painting hangs at the top like a framed canvas, and the
-   project sits across its lower edge. --edge is where the painting ends, --over how far the project hangs past it. */
-:root { --ease-out: cubic-bezier(.23, 1, .32, 1); --ease-in-out: cubic-bezier(.77, 0, .175, 1); }
-.hero { --edge: 60svh; --over: clamp(64px, 15svh, 150px); --tall: calc(var(--edge) + var(--over) - 92px); position: relative; padding-top: calc(var(--edge) + var(--over)); background: #fff; color: #17161a; }
-.hero-scene { position: absolute; inset: 0 0 auto; height: 100svh; overflow: hidden; pointer-events: none; }
-.hero-frame { position: absolute; inset: 0; transform: translateY(-20svh); animation: hero-lift .95s var(--ease-in-out) .12s backwards; }
-@keyframes hero-lift { from { transform: none; } }
+/* Project pages (components/case-study/painted-hero.tsx): the painting hangs from the top like a framed canvas, and the
+   project sits across its lower edge. --edge is where the painting ends, --over how far the project hangs past it.
+   .flight holds a second copy of this, so whatever flies between two pages lands exactly here. */
+:root { --ease-out: cubic-bezier(.23, 1, .32, 1); }
+.hero { --edge: 60svh; --over: clamp(64px, 15svh, 150px); --tall: calc(var(--edge) + var(--over) - 92px); position: relative; padding-top: calc(var(--edge) + var(--over)); overflow-x: clip; background: #fff; color: #17161a; }
+.hero-scene { position: absolute; inset: 0 0 auto; height: 100svh; pointer-events: none; }
+.hero-frame { position: absolute; left: 3.5vw; top: -16svh; width: 93vw; height: calc(var(--edge) + 16svh); overflow: hidden; box-sizing: border-box; border: clamp(9px, 1.35vw, 22px) solid #fff; box-shadow: 0 100px 84px -6px rgba(0, 0, 0, .13), 0 6px 22px rgba(0, 0, 0, .07); /* also in drops/shader.ts */ transform: rotate(-1.5deg); animation: hero-hang .9s var(--ease-out) backwards; }
+@media (max-width: 767px) { .hero-frame { left: 4vw; width: 92vw; box-shadow: 0 60px 56px -6px rgba(0, 0, 0, .13), 0 6px 22px rgba(0, 0, 0, .07); } }
+@keyframes hero-hang { from { transform: translateY(-80svh) rotate(1.5deg); } }
 .hero-painting { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.hero-page { position: absolute; inset: var(--edge) -4vw -20svh; transform: rotate(-1.3deg); border-top: 11px solid #fff; background: linear-gradient(#c9c8cf, #e4e3e8 34px, #f6f6f8 88px, #fff 140px); animation: hero-page .95s var(--ease-in-out) .12s backwards; }
-@keyframes hero-page { from { transform: translateY(56svh) rotate(-1.3deg); } }
-.hero-media { position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--edge) + var(--over)); display: flex; align-items: flex-end; justify-content: center; pointer-events: none; animation: hero-rise 1s var(--ease-out) .42s backwards; }
-@keyframes hero-rise { from { opacity: 0; transform: translateY(90px) scale(.96); } }
+.hero-media { position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--edge) + var(--over)); display: flex; align-items: flex-end; justify-content: center; pointer-events: none; animation: hero-rise .8s var(--ease-out) .3s backwards; }
+@keyframes hero-rise { from { opacity: 0; transform: translateY(70px); } }
+.hero[data-flown] .hero-frame, .hero[data-flown] .hero-media { animation: none; }
+.hero[data-flown] .hero-title { z-index: 6; animation-delay: .12s; }
+.hero[data-flown] .hero-repaint { z-index: 6; animation-delay: .45s; }
+
+.nav-pill, .pill { animation: hero-words .5s var(--ease-out) .1s backwards; }
+
+/* The painting and the picture on their way between pages (components/flight.tsx) */
+.flight { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.flight:empty { display: none; }
+.flight * { transition: none; }
+.flight canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; }
+.flight .hero { position: absolute; inset: 0; padding: 0; animation: flight-sheet .3s ease; }
+.flight .hero-frame, .flight .hero-media { animation: none; }
+.flight[data-water] .hero { background: none; animation: none; }
+.flight[data-water] .hero-frame { visibility: hidden; }
+.flight[data-way='back'] .hero { animation: none; }
+@keyframes flight-sheet { from { background-color: transparent; } }
 .hero-media > * { --wide: 88vw; }
 @media (min-width: 768px) { .hero-media > * { --wide: 70vw; } }
 .hero-video, .hero-print, .hero-cutout { width: min(var(--wide), var(--tall) * var(--ratio)); aspect-ratio: var(--ratio); }
@@ -287,9 +249,8 @@ body:has(.drops-page) { background: #dcdfe6; }
 .hero-chat .me { align-self: flex-end; color: #fff; background: #0a6cf0; border-radius: 1.25em; border-bottom-right-radius: .35em; }
 .hero-title { position: relative; z-index: 1; padding: clamp(2.25rem, 5svh, 3.5rem) 1.5rem 0; text-align: center; animation: hero-words .7s var(--ease-out) .62s backwards; }
 @keyframes hero-words { from { opacity: 0; transform: translateY(20px); } }
-.hero-repaint { position: absolute; z-index: 2; top: 1rem; right: 1.25rem; min-width: 6.6rem; overflow: hidden; border-radius: 99px; padding: .72rem 1.25rem; font: 550 15px/1.2 var(--font-sans); color: #17161a; background: #fff; box-shadow: 0 10px 26px -8px rgba(0, 0, 0, .45); pointer-events: auto; transition: transform .16s var(--ease-out), box-shadow .2s ease; animation: hero-words .5s var(--ease-out) .9s backwards; }
-@media (min-width: 768px) { .hero-repaint { top: calc(var(--edge) - 5.6rem - 1.2vw); right: 2.5rem; } }
-@media (min-width: 1024px) { .hero-repaint { right: 4rem; } }
+.hero-repaint { position: absolute; z-index: 2; top: 1rem; right: calc(4vw + 1.1rem); min-width: 6.6rem; overflow: hidden; border-radius: 99px; padding: .72rem 1.25rem; font: 550 15px/1.2 var(--font-sans); color: #17161a; background: #fff; box-shadow: 0 10px 26px -8px rgba(0, 0, 0, .45); pointer-events: auto; transition: transform .16s var(--ease-out), box-shadow .2s ease; animation: hero-words .5s var(--ease-out) .9s backwards; }
+@media (min-width: 768px) { .hero-repaint { top: calc(var(--edge) - 6.4rem - 1.2vw); right: calc(3.5vw + 2.6rem); } }
 .hero-repaint:active, .pill:active { transform: scale(.96); }
 @media (hover: hover) and (pointer: fine) { .hero-repaint:not([aria-disabled='true']):hover, .pill:hover { transform: translateY(-1px); box-shadow: 0 14px 30px -8px rgba(0, 0, 0, .5); } .hero-repaint:not([aria-disabled='true']):active, .pill:active { transform: scale(.96); } .pill:hover .pill-arrow { transform: translateX(-3px); } }
 .pill { transition: transform .16s var(--ease-out), box-shadow .2s ease; }
@@ -302,7 +263,7 @@ body:has(.drops-page) { background: #dcdfe6; }
 .next-project:hover img { transform: scale(1.04); }
 .next-project::after { content: ''; position: absolute; inset: 0; background: rgba(14, 12, 28, .3); }
 .next-project span { position: relative; z-index: 1; padding: 0 1.5rem; }
-@media (prefers-reduced-motion: reduce) { .hero-frame, .hero-page, .hero-media, .hero-title, .hero-repaint { animation: none; } .next-project img, .drop img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-frame, .hero-media, .hero-title, .hero-repaint { animation: none; } .next-project img, .drop img { transition: none; } }
 
 /* /play as snow globes (components/globes) */
 .globes { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; }

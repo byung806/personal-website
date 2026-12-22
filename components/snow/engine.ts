@@ -6,6 +6,9 @@
 // the document, not fixed to the viewport, so the browser scrolls the drifts along with the cards instead of a frame late.
 // Falling snow is masked out over the ledges, so it passes behind them rather than across them.
 // Coordinates are viewport CSS pixels with y pointing down; heights are measured up from each layer's bed.
+// The homepage's ledges are round droplets (components/drops): the snow follows their wobbling outline.
+
+import { type Outline, outlines, topAt } from '@/components/drops/outline';
 
 const COLUMN = 2;
 const REPOSE = 0.55;
@@ -125,6 +128,22 @@ class Layer {
       this.refreshTop();
       for (let k = 0; k < 30; k++) this.relax(REPOSE);
       this.spill = [0, 0];
+    }
+  }
+
+  /// Lies over the top of a droplet, reshaped every frame as it wobbles.
+  drape(drop: Outline) {
+    const half = drop.r * 0.9;
+    this.radius = -2; // never the rounded box that place() keeps
+    this.place(drop.x - half, drop.y - drop.r * 1.1, half * 2, -2);
+    this.bedDepth = 0;
+    for (let i = 0; i < this.count; i++) {
+      this.bed[i] = drop.r * 1.1 - topAt(drop, this.centerX(i) - drop.x);
+      this.bedDepth = Math.max(this.bedDepth, this.bed[i]);
+    }
+    if (!this.filled) { // it has been snowing for a while already
+      this.filled = true;
+      for (let i = 0; i < this.count; i++) this.h[i] = Math.max(0, this.cap[i] * 0.55 * (1 - ((this.centerX(i) - drop.x) / (drop.r * 0.66)) ** 4));
     }
   }
 
@@ -524,6 +543,23 @@ class Scene {
     // Sunk a little below the edge so no sliver of background shows under the drift after rounding.
     this.ground.place(root.left, root.bottom + 2, root.width);
     for (const ledge of this.ledges) {
+      const drop = outlines.get(ledge.element);
+      if (drop?.r === 0) { // opened, or evaporated: what lay on it goes up as powder
+        const { layer } = ledge;
+        for (let i = 0; i < layer.count; i++) {
+          if (layer.h[i] > 0.5) this.lift(layer.centerX(i), layer.surface(i), Math.random() < 0.5 ? -0.25 : 0.25);
+          layer.h[i] = 0;
+        }
+        layer.filled = false;
+        ledge.box = null;
+        continue;
+      }
+      if (drop) {
+        ledge.box = new DOMRect(drop.x - drop.r, drop.y - drop.r, drop.r * 2, drop.r * 2);
+        ledge.radius = drop.r;
+        ledge.layer.drape(drop);
+        continue;
+      }
       const box = ledge.element.getBoundingClientRect();
       ledge.box = box;
       ledge.radius = Number((ledge.element as HTMLElement).dataset.ledge) || 0;

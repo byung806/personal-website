@@ -4,6 +4,8 @@ import localFont from "next/font/local";
 import { GoogleAnalytics } from '@next/third-parties/google';
 import "./globals.css";
 import ThemeProvider from "@/components/theme-provider";
+import { SnowProvider } from "@/components/snow/snow-provider";
+import FlightLayer from "@/components/flight";
 
 const typeVF = localFont({
     src: "../public/fonts/TypeVF.woff2",
@@ -45,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </head>
             <body className={`${typeVF.variable} ${typeLight.variable} ${libreBaskerville.variable} font-sans antialiased bg-white text-gray-900 min-h-screen flex flex-col`}>
                 <ThemeProvider>
+                    <SnowProvider>
                         <Navbar />
                         <PageTransition>
                             <div className="flex-1">
@@ -52,6 +55,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                             </div>
                         </PageTransition>
                         <FooterWrapper />
+                        <FlightLayer />
+                    </SnowProvider>
                 </ThemeProvider>
             </body>
             {process.env.NEXT_PUBLIC_GA_ID ? (

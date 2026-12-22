@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { showcase } from '@/content/showcase';
 import StickyBackButton from './back-button';
+import SnowflakeButton from './snow/snowflake-button';
 
 /**
  * Routes whose page starts with a dark, full-bleed hero: the header becomes a transparent overlay
@@ -31,7 +32,7 @@ export default function HeroSection() {
       {showBackButton && <StickyBackButton />}
       <header className={`w-full px-6 md:px-10 lg:px-16 pt-6 md:pt-8 pb-0 ${overlay || painted || pathname === '/' ? 'absolute top-0 inset-x-0 z-30' : 'relative'}`}>
         {/* Nav: on mobile project pages hide main nav (back button only); desktop unchanged */}
-        <nav className={`flex flex-row items-center ${pathname === '/' ? 'justify-end' : 'justify-center'} md:justify-end gap-8 md:gap-12 text-sm font-medium uppercase tracking-wide ${showBackButton ? 'hidden md:flex' : ''} ${painted ? 'ml-auto w-fit rounded-full bg-white px-5 py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] md:gap-8 md:-mt-2' : ''}`}>
+        <nav key={painted ? 'pill' : 'bar'} className={`flex flex-row items-center ${pathname === '/' ? 'justify-end' : 'justify-center'} md:justify-end gap-8 md:gap-12 text-sm font-medium uppercase tracking-wide ${showBackButton ? 'hidden md:flex' : ''} ${painted ? 'nav-pill ml-auto w-fit rounded-full bg-white px-5 py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] md:gap-8 md:-mt-2' : ''}`}>
           <Link
             href="/"
             className={isWorkPage ? activeClass : inactiveClass}
@@ -44,6 +45,7 @@ export default function HeroSection() {
           >
             Play
           </Link>
+          {pathname === '/' && <SnowflakeButton className={inactiveClass} />}
         </nav>
       </header>
     </>

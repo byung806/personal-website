@@ -1,63 +1,30 @@
 'use client';
 
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ProjectMetadata } from '@/content/projects';
 import { painting, type ShowcaseItem } from '@/content/showcase';
-import { landed, rememberOpened } from '@/lib/swell';
-
-function HeroMedia({ media, title }: { media: ShowcaseItem['media']; title: string }) {
-  const video = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    const el = video.current;
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) el.play().catch(() => {});
-      else el.pause();
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  if (media.kind === 'chat') {
-    return (
-      <div className="hero-chat">
-        <h2>Minion</h2>
-        <p className="me">remind me to switch the laundry in 40 min</p>
-        <p>ok, 3:10</p>
-        <p>also your haircut got moved to thursday at 3:30. want me to change your calendar?</p>
-        <p className="me">yes</p>
-      </div>
-    );
-  }
-  const style = { '--ratio': media.ratio, maxWidth: media.kind === 'image' ? media.max : undefined } as CSSProperties;
-  if (media.kind === 'video') {
-    return <video ref={video} className="hero-video" style={style} src={`${media.src}.mp4`} poster={`${media.src}.jpg`} muted loop playsInline preload="metadata" aria-label={title} />;
-  }
-  // eslint-disable-next-line @next/next/no-img-element -- already sized for this spot
-  return <img className={media.print ? 'hero-print' : 'hero-cutout'} style={style} src={media.src} alt={title} />;
-}
+import { getFlight, rememberOpened } from '@/lib/flight';
+import HeroMedia from './hero-media';
 
 /**
- * A project's opening screen. It starts as the full-screen painting the droplet opened into, then a white page slides
- * up over it and the work itself comes to rest across the edge.
+ * A project's opening screen: its painting hangs from the top like a framed canvas, a little crooked, and the work
+ * itself rests across the lower edge. Coming from the homepage, both fly in (components/flight.tsx) and only the words
+ * are left to appear; opened directly, the painting slides down from above.
  */
 export default function PaintedHero({ item, project }: { item: ShowcaseItem; project: ProjectMetadata }) {
   const frame = useRef<HTMLDivElement>(null);
-  const saved = useRef<HTMLImageElement>(null);
   const worker = useRef<Worker | null>(null);
   const [painted, setPainted] = useState<number | null>(null); // 0..1 while painting
 
-  useEffect(() => {
-    rememberOpened(item.id);
-    const img = saved.current!;
-    img.decode().catch(() => {}).then(() => requestAnimationFrame(landed));
-    return () => {
-      worker.current?.terminate();
-      worker.current = null;
-    };
-  }, [item.id]);
+  const [flown] = useState(() => getFlight()?.id === item.id);
+
+  useLayoutEffect(() => () => rememberOpened(item.id, scrollY), [item.id]);
+
+  useEffect(() => () => {
+    worker.current?.terminate();
+    worker.current = null;
+  }, []);
 
   const repaint = () => {
     if (painted !== null) return;
@@ -80,13 +47,12 @@ export default function PaintedHero({ item, project }: { item: ShowcaseItem; pro
   };
 
   return (
-    <section className="hero">
+    <section className="hero" data-flown={flown || undefined}>
       <div className="hero-scene">
         <div ref={frame} className="hero-frame">
-          {/* eslint-disable-next-line @next/next/no-img-element -- must be the same file the droplet opened into */}
-          <img ref={saved} className="hero-painting" src={painting(item.id)} alt="" fetchPriority="high" />
+          {/* eslint-disable-next-line @next/next/no-img-element -- the same file as in the flight layer */}
+          <img className="hero-painting" src={painting(item.id)} alt="" fetchPriority="high" />
         </div>
-        <div aria-hidden className="hero-page" />
         <button type="button" onClick={repaint} aria-disabled={painted !== null} className="hero-repaint">
           <span aria-hidden style={{ transform: `scaleX(${painted ?? 0})` }} />
           <b>{painted === null ? 'Repaint' : 'Painting'}</b>

@@ -8,9 +8,9 @@ import { BLOW_MS, useSnow } from './snow-provider';
 const FADE_MS = 900;
 
 /// Snow falling over the viewport and piling on the [data-ledge] elements inside `rootId`, while the snowflake button has it on.
-/// Turning it off blows it all away.
-export default function Snowfall({ rootId }: { rootId: string }) {
-  const { isSnowing } = useSnow();
+/// Turning it off, or `leaving` the page, blows it all away.
+export default function Snowfall({ rootId, leaving = false }: { rootId: string; leaving?: boolean }) {
+  const isSnowing = useSnow().isSnowing && !leaving;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const snow = useRef<Snow | null>(null);
   // Stays mounted while the snow blows away and fades out after it's turned off.

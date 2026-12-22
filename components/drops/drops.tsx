@@ -2,12 +2,16 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { projects } from '@/content/projects';
 import { dropImage, painting, showcase } from '@/content/showcase';
-import { landed, swell, takeLastOpened } from '@/lib/swell';
+import { framePose } from '@/components/flight';
+import Snowfall from '@/components/snow/snowfall';
+import { BACK_MS, getFlight, setFlight, takeLastOpened } from '@/lib/flight';
 import { startDrops, type Drops as Engine } from './engine';
+
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const place = ({ desktop: [x, y, r], phone: [px, py, pr] }: (typeof showcase)[number]) =>
   ({ '--x': x, '--y': y, '--r': r, '--px': px, '--py': py, '--pr': pr }) as CSSProperties;
@@ -20,49 +24,91 @@ export default function Drops() {
   const [live, setLive] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
+  const from = useRef(-1); // the project whose page was just left
+  const [arriving, setArriving] = useState(false);
+
+  // Coming back from a project: its painting stays up (components/flight.tsx) until the water is ready to take it
+  useLayoutEffect(() => {
+    const last = takeLastOpened();
+    from.current = showcase.findIndex((s) => s.id === last?.id);
+    if (from.current < 0 || still()) return;
+    setArriving(true);
+    setFlight({ id: last!.id, way: 'back', scroll: last!.scroll });
+  }, []);
+
   useEffect(() => {
-    landed();
-    const from = showcase.findIndex((s) => s.id === takeLastOpened());
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (still()) return;
+    const back = getFlight()?.way === 'back' ? from.current : -1;
     // Made here, not in JSX: stopping loses the canvas's context, and a remount needs a fresh one
     const canvas = document.createElement('canvas');
     canvas.className = 'drops-canvas';
     canvas.setAttribute('aria-hidden', 'true');
+    if (back >= 0) canvas.style.transition = 'none';
     stage.current!.prepend(canvas);
     const labels = Array.from(stage.current!.querySelectorAll<HTMLElement>('[data-label]'));
     const off = () => {
       engine.current?.stop();
       engine.current = null;
-      canvas.remove();
+      if (canvas.parentElement === stage.current) canvas.remove();
       labels.forEach((l) => { l.style.transform = ''; });
       setLive(false);
+      setArriving(false);
+      if (getFlight()?.way === 'back') setFlight(null);
     };
-    engine.current = startDrops(canvas, labels, showcase, { from, onReady: () => setLive(true), onSlow: off });
+    const onReady = () => {
+      setLive(true);
+      setTimeout(() => setArriving(false), back < 0 ? 0 : BACK_MS * 0.6);
+      const drops = engine.current;
+      const flight = getFlight();
+      if (!drops || flight?.way !== 'back') return;
+      const target = drops.spot(back);
+      if (target.y + target.r > innerHeight || target.y - target.r < 0) scrollBy({ top: target.y - innerHeight / 2, behavior: 'instant' });
+      drops.close();
+      setFlight({ ...flight, drop: drops.spot(back) });
+    };
+    const pose = () => {
+      const rest = framePose();
+      return { ...rest, y: rest.y - Math.min(getFlight()?.scroll ?? 0, rest.y + rest.height / 2 + 20) };
+    };
+    engine.current = startDrops(canvas, labels, showcase, { from: back, pose, onReady, onSlow: off });
+    if (!engine.current) off();
     return off;
   }, []);
 
-  const open = (e: MouseEvent, i: number) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  const open = async (e: MouseEvent, i: number) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || still()) return;
     e.preventDefault();
     if (leaving) return;
-    setLeaving(true);
-    engine.current?.open(i);
     const { id } = showcase[i];
-    swell(id, engine.current ? 420 : 0).then(() => router.push(`/p/${id}`));
+    const box = e.currentTarget.getBoundingClientRect();
+    setLeaving(true);
+    const loaded = await Promise.race([engine.current?.prepare(i), new Promise((r) => setTimeout(r, 700))]);
+    const drops = loaded ? engine.current : null;
+    if (drops) {
+      engine.current = null; // the flight layer takes it from here
+      setFlight({ id, way: 'out', water: { drops, index: i }, drop: drops.spot(i) });
+    } else {
+      setFlight({ id, way: 'out', from: { x: box.x, y: box.y, width: box.width, height: box.height, radius: box.width / 2 }, drop: { x: box.x + box.width / 2, y: box.y + box.height / 2, r: box.width / 2 } });
+    }
+    setTimeout(() => router.push(`/p/${id}`), 480);
   };
 
   const warm = (i: number) => {
-    router.prefetch(`/p/${showcase[i].id}`);
-    new Image().src = painting(showcase[i].id);
+    const { id, media } = showcase[i];
+    router.prefetch(`/p/${id}`);
+    engine.current?.prepare(i);
+    new Image().src = painting(id);
+    if (media.kind !== 'chat') new Image().src = media.kind === 'video' ? `${media.src}.jpg` : media.src;
   };
 
   return (
-    <div ref={stage} className="drops" data-live={live || undefined} data-leaving={leaving || undefined}>
+    <div ref={stage} className="drops" data-live={live || undefined} data-leaving={leaving || undefined} data-arriving={arriving || undefined}>
       {showcase.map((item, i) => (
         <Link
           key={item.id}
           href={`/p/${item.id}`}
           className="drop"
+          data-ledge="round"
           style={place(item)}
           onClick={(e) => open(e, i)}
           onPointerEnter={() => warm(i)}
@@ -77,6 +123,7 @@ export default function Drops() {
           <span data-label>{projects[item.id].title}</span>
         </Link>
       ))}
+      <Snowfall rootId="home" leaving={leaving} />
     </div>
   );
 }
