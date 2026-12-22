@@ -218,7 +218,7 @@ html.snow-day .drops-page { background: linear-gradient(135deg, #d4e1ef, #b3bccb
 .hero[data-flown] .hero-title { z-index: 6; animation: hero-words .7s var(--ease-out) .12s backwards; }
 .hero[data-flown] .hero-label { z-index: 6; animation: hero-words .6s var(--ease-out) .3s backwards; }
 
-body:has(.hero[data-flown]) :is(.nav-pill, .pill) { animation: hero-words .5s var(--ease-out) .1s backwards; }
+body:has(.hero[data-flown]) .pill { animation: hero-words .5s var(--ease-out) .1s backwards; }
 
 /* The painting and the picture on their way between pages (components/flight.tsx) */
 .flight { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }

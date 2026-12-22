@@ -14,15 +14,13 @@ interface SnowContextType {
 
 const SnowContext = createContext<SnowContextType | undefined>(undefined);
 
-/// Whether it's snowing on the homepage. Snowing turns the page into a winter day (`snow-day` on <html>). On by default; the on/off choice is remembered, and it starts off for reduced motion.
+/// Whether it's snowing on the homepage. Snowing turns the page into a winter day (`snow-day` on <html>). Off until the visitor turns it on; the choice is remembered.
 export function SnowProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [isSnowing, setIsSnowing] = useState(false);
 
   useEffect(() => {
-    let saved: string | null = null;
-    try { saved = localStorage.getItem(STORAGE_KEY); } catch {}
-    setIsSnowing(saved ? saved === 'on' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
+    try { setIsSnowing(localStorage.getItem(STORAGE_KEY) === 'on'); } catch {}
   }, []);
 
   const snowing = isSnowing && pathname === '/';

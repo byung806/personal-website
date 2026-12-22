@@ -16,7 +16,6 @@ const OVERLAY_HEADER_ROUTES = ['/p/planet-garden', '/fun', '/play', '/letters'];
 export default function HeroSection() {
   const pathname = usePathname();
   if (pathname === '/minion' || pathname.startsWith('/minion/') || pathname === '/days' || pathname === '/memories' || pathname.startsWith('/memories/')) return null;
-  const isWorkPage = pathname === '/' || pathname.startsWith('/p/');
   const isPlayPage = pathname === '/play' || pathname.startsWith('/play/') || pathname.startsWith('/letters');
   const showBackButton = pathname.startsWith('/p/');
   const painted = showcase.some((s) => pathname === `/p/${s.id}`);
@@ -31,11 +30,11 @@ export default function HeroSection() {
     <>
       {showBackButton && <StickyBackButton />}
       <header className={`w-full px-6 md:px-10 lg:px-16 pt-6 md:pt-8 pb-0 ${overlay || painted || pathname === '/' ? 'absolute top-0 inset-x-0 z-30' : 'relative'}`}>
-        {/* Nav: on mobile project pages hide main nav (back button only); desktop unchanged */}
-        <nav key={painted ? 'pill' : 'bar'} className={`flex flex-row items-center ${pathname === '/' ? 'justify-end' : 'justify-center'} md:justify-end gap-8 md:gap-12 text-sm font-medium uppercase tracking-wide ${showBackButton ? 'hidden md:flex' : ''} ${painted ? 'nav-pill ml-auto w-fit rounded-full bg-white px-5 py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)] md:gap-8 md:-mt-2' : ''}`}>
+        {/* Project pages only have the way back */}
+        {!showBackButton && <nav className={`flex flex-row items-center ${pathname === '/' ? 'justify-end' : 'justify-center'} md:justify-end gap-8 md:gap-12 text-sm font-medium uppercase tracking-wide`}>
           <Link
             href="/"
-            className={isWorkPage ? activeClass : inactiveClass}
+            className={pathname === '/' ? activeClass : inactiveClass}
           >
             Work
           </Link>
@@ -46,7 +45,7 @@ export default function HeroSection() {
             Play
           </Link>
           {pathname === '/' && <SnowflakeButton className={inactiveClass} />}
-        </nav>
+        </nav>}
       </header>
     </>
   );
