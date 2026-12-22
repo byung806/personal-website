@@ -1,5 +1,6 @@
 import { dropImage, painting, type ShowcaseItem } from '@/content/showcase';
 import { BACK_MS, ease, OUT_MS, type Pose } from '@/lib/flight';
+import { repaintedDrop, repaintOf } from '@/lib/repaints';
 import { type Outline, outlines } from './outline';
 import { fragment, vertex } from './shader';
 
@@ -66,7 +67,8 @@ export function startDrops(
   const prepare = (i: number) => {
     if (prepared === i || card) return preparing;
     prepared = i;
-    preparing = fetch(painting(items[i].id)).then((r) => r.blob()).then(createImageBitmap).then((picture) => {
+    const repaint = repaintOf(items[i].id);
+    preparing = (repaint ? createImageBitmap(repaint) : fetch(painting(items[i].id)).then((r) => r.blob()).then((b) => createImageBitmap(b))).then((picture) => {
       if (stopped || prepared !== i) return false;
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -250,7 +252,7 @@ export function startDrops(
   };
 
   Promise.all([...(from >= 0 ? [prepare(from)] : []), ...items.map(async (item, i) => {
-    const picture = await createImageBitmap(await (await fetch(dropImage(item.id))).blob());
+    const picture = await createImageBitmap(await repaintedDrop(item.id) ?? await (await fetch(dropImage(item.id))).blob());
     if (stopped) return;
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, PICTURE, PICTURE, 1, gl.RGBA, gl.UNSIGNED_BYTE, picture);
     picture.close();

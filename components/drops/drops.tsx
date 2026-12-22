@@ -9,6 +9,7 @@ import { dropImage, painting, showcase } from '@/content/showcase';
 import { framePose } from '@/components/flight';
 import Snowfall from '@/components/snow/snowfall';
 import { BACK_MS, getFlight, setFlight, takeLastOpened } from '@/lib/flight';
+import { repainted, repaintedDrop } from '@/lib/repaints';
 import { startDrops, type Drops as Engine } from './engine';
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,6 +74,15 @@ export default function Drops() {
     engine.current = startDrops(canvas, labels, showcase, { from: back, pose, onReady, onSlow: off });
     if (!engine.current) off();
     return off;
+  }, []);
+
+  // The plain images show repainted projects too
+  useEffect(() => {
+    repainted().forEach(async (id) => {
+      const drop = await repaintedDrop(id);
+      const img = stage.current?.querySelector<HTMLImageElement>(`[href="/p/${id}"] img`);
+      if (drop && img) img.src = drop.toDataURL('image/webp', 0.85);
+    });
   }, []);
 
   const open = async (e: MouseEvent, i: number) => {

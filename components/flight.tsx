@@ -4,8 +4,9 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import HeroMedia from '@/components/case-study/hero-media';
+import Painting from '@/components/case-study/painting';
 import { BACK_MS, EASE, getFlight, OUT_MS, type Pose, setFlight, useFlight } from '@/lib/flight';
-import { painting, showcase } from '@/content/showcase';
+import { showcase } from '@/content/showcase';
 
 const easing = `cubic-bezier(${EASE.join()})`;
 
@@ -112,8 +113,7 @@ export default function FlightLayer() {
         <div className="hero" key={flight.id + flight.way}>
           <div className="hero-scene">
             <div className="hero-frame">
-              {/* eslint-disable-next-line @next/next/no-img-element -- the same file as the page's */}
-              <img className="hero-painting" src={painting(item.id)} alt="" decoding="sync" />
+              <Painting id={item.id} />
             </div>
           </div>
           <div className="hero-media"><HeroMedia media={item.media} title="" still /></div>

@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useLayoutEffect, useRef, useState } from 'react';
 
 import type { ProjectMetadata } from '@/content/projects';
-import { painting, type ShowcaseItem } from '@/content/showcase';
+import { cutout, type ShowcaseItem } from '@/content/showcase';
 import { getFlight, rememberOpened } from '@/lib/flight';
+import { keepRepaint, repaintOf } from '@/lib/repaints';
 import HeroMedia from './hero-media';
+import Painting from './painting';
 
 /**
  * A project's opening screen: its painting hangs from the top like a framed canvas, a little crooked, and the work
  * itself rests across the lower edge. Coming from the homepage, both fly in (components/flight.tsx) and only the words
- * are left to appear; opened directly, the painting slides down from above.
+ * are left to appear; opened directly, it is all just there.
  */
 export default function PaintedHero({ item, project }: { item: ShowcaseItem; project: ProjectMetadata }) {
   const frame = useRef<HTMLDivElement>(null);
@@ -19,49 +21,71 @@ export default function PaintedHero({ item, project }: { item: ShowcaseItem; pro
 
   const [flown] = useState(() => getFlight()?.id === item.id);
 
-  useLayoutEffect(() => () => rememberOpened(item.id, scrollY), [item.id]);
+  const canvas = useRef<HTMLCanvasElement | null>(null); // the repaint, once there is one
 
-  useEffect(() => () => {
-    worker.current?.terminate();
-    worker.current = null;
-  }, []);
+  // On the way out: whatever is on the canvas is what every other page shows from now on
+  useLayoutEffect(() => {
+    const el = frame.current!;
+    return () => {
+      rememberOpened(item.id, scrollY);
+      if (canvas.current) keepRepaint(item.id, el);
+      worker.current?.terminate();
+      worker.current = canvas.current = null;
+    };
+  }, [item.id]);
 
-  const repaint = () => {
+  const repaint = async () => {
     if (painted !== null) return;
     setPainted(0);
     const job = { scene: item.id, seed: 1 + Math.floor(Math.random() * 9999), live: true };
     if (worker.current) return worker.current.postMessage(job);
 
+    new Image().src = cutout(item.id); // the homepage will need it
     const w = new Worker('/paint/painter.js');
     worker.current = w;
-    const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 1000, className: 'hero-painting' });
-    frame.current!.append(canvas);
-    w.onmessage = ({ data }) => setPainted(data.done ? null : data.progress);
-    w.onerror = () => { // back to the saved painting
-      canvas.remove();
-      worker.current = null;
+    const before = repaintOf(item.id);
+    const over = before && await createImageBitmap(before);
+    if (worker.current !== w) return; // left already
+    const el = Object.assign(document.createElement('canvas'), { width: 1600, height: 1000, className: 'hero-painting' });
+    w.onmessage = ({ data }) => {
+      if (!canvas.current) { // the first strokes are on it
+        canvas.current = el;
+        frame.current!.append(el);
+      }
+      setPainted(data.done ? null : data.progress);
+    };
+    w.onerror = () => { // back to the painting underneath
+      el.remove();
+      worker.current = canvas.current = null;
       setPainted(null);
     };
-    const offscreen = canvas.transferControlToOffscreen();
-    w.postMessage({ ...job, canvas: offscreen }, [offscreen]);
+    const offscreen = el.transferControlToOffscreen();
+    w.postMessage({ ...job, canvas: offscreen, over }, over ? [offscreen, over] : [offscreen]);
   };
 
   return (
     <section className="hero" data-flown={flown || undefined}>
       <div className="hero-scene">
         <div ref={frame} className="hero-frame">
-          {/* eslint-disable-next-line @next/next/no-img-element -- the same file as in the flight layer */}
-          <img className="hero-painting" src={painting(item.id)} alt="" fetchPriority="high" />
+          <Painting id={item.id} />
         </div>
-        <button type="button" onClick={repaint} aria-disabled={painted !== null} className="hero-repaint">
-          <span aria-hidden style={{ transform: `scaleX(${painted ?? 0})` }} />
-          <b>{painted === null ? 'Repaint' : 'Painting'}</b>
-        </button>
       </div>
       <div className="hero-media"><HeroMedia media={item.media} title={project.title} /></div>
       <div className="hero-title">
         <h1 className="text-balance font-sans text-5xl font-[550] leading-[1.02] tracking-[-0.03em] md:text-7xl">{project.title}</h1>
         <p className="mx-auto mt-3 max-w-[38ch] text-balance font-sans text-lg leading-snug text-[#5d5b66] md:mt-4 md:text-2xl">{project.tagline}</p>
+      </div>
+      <div className="hero-label">
+        <p>Procedurally generated</p>
+        <button type="button" onClick={repaint} aria-disabled={painted !== null} style={{ '--paint': item.color, '--done': painted ?? 1 } as CSSProperties}>
+          {painted === null ? 'Repaint' : 'Painting'}
+          <svg viewBox="0 0 120 12" preserveAspectRatio="none" aria-hidden>
+            <path d="M2 4.2C22 2.4 54 3.4 82 2.6S108 2 113 2.4" strokeWidth="2.2" opacity=".8" />
+            <path d="M1 6C30 4.6 60 5.8 90 4.8S112 4.6 118 4.4" strokeWidth="2.8" />
+            <path d="M3 8C26 7 58 8.2 86 7S108 6.8 115 6.8" strokeWidth="2.4" opacity=".9" />
+            <path d="M6 9.9C34 9 52 10.2 78 9.2S96 9 104 8.8" strokeWidth="1.5" opacity=".65" />
+          </svg>
+        </button>
       </div>
     </section>
   );

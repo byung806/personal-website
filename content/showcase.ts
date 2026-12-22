@@ -43,3 +43,5 @@ export const showcase: ShowcaseItem[] = [
 
 export const painting = (id: string) => `/paint/${id}.webp`;
 export const dropImage = (id: string) => `/paint/drops/${id}.webp`;
+/** What is in the droplet without the painting behind it. */
+export const cutout = (id: string) => `/paint/cutouts/${id}.webp`;

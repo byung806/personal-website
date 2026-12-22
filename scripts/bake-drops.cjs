@@ -1,6 +1,7 @@
 // Makes the picture inside each droplet (public/paint/drops/<id>.webp): the middle of the project's painting with the
 // project itself on it, `share` wide (content/showcase.ts). It is photographed from the project's own page, so the
 // picture that flies out of the droplet is the one that was in it. Minion's chat is redrawn bigger to be readable.
+// Also saves it without the painting (public/paint/cutouts), for putting on a repainted one (lib/repaints.ts).
 // Usage: CHROME=<path to Chrome> PLAYWRIGHT=<path to playwright> node scripts/bake-drops.cjs <site url> [id...]
 const fs = require('fs'), path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
@@ -17,11 +18,12 @@ const items = [...source.matchAll(/id: '([^']+)'[^]*?share: ([\d.]+)/g)].map(([,
     await page.evaluate(() => { const v = document.querySelector('.hero > .hero-media > video'); if (v) { v.removeAttribute('src'); v.load(); } });
     await page.waitForTimeout(1200);
     const cut = id === 'minion' ? null : (await page.locator('.hero > .hero-media > *').screenshot({ omitBackground: true })).toString('base64');
-    const url = await page.evaluate(async ({ id, share, cut }) => {
+    const urls = await page.evaluate(async ({ id, share, cut }) => {
       const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+      const make = async (painted) => {
       const S = 1024, canvas = Object.assign(document.createElement('canvas'), { width: S, height: S }), x = canvas.getContext('2d');
       x.imageSmoothingQuality = 'high';
-      x.drawImage(await load(`/paint/${id}.webp`), 300, 0, 1000, 1000, 0, 0, S, S);
+      if (painted) x.drawImage(await load(`/paint/${id}.webp`), 300, 0, 1000, 1000, 0, 0, S, S);
       Object.assign(x, { shadowColor: 'rgba(0,0,0,.5)', shadowBlur: 40, shadowOffsetY: 18 });
       if (cut) {
         const picture = await load(`data:image/png;base64,${cut}`), w = share * S, h = (w * picture.height) / picture.width;
@@ -41,8 +43,13 @@ const items = [...source.matchAll(/id: '([^']+)'[^]*?share: ([\d.]+)/g)].map(([,
       y.imageSmoothingQuality = 'high';
       y.drawImage(canvas, 0, 0, 768, 768);
       return out.toDataURL('image/webp', 0.82);
+      };
+      return { drops: await make(true), cutouts: await make(false) };
     }, { id, share, cut });
-    fs.writeFileSync(path.join(__dirname, `../public/paint/drops/${id}.webp`), Buffer.from(url.split(',')[1], 'base64'));
+    for (const [dir, url] of Object.entries(urls)) {
+      fs.mkdirSync(path.join(__dirname, `../public/paint/${dir}`), { recursive: true });
+      fs.writeFileSync(path.join(__dirname, `../public/paint/${dir}/${id}.webp`), Buffer.from(url.split(',')[1], 'base64'));
+    }
     console.log(id);
   }));
   await browser.close();

@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { projects } from '@/content/projects';
-import { painting, showcase } from '@/content/showcase';
+import { showcase } from '@/content/showcase';
 import { setFlight } from '@/lib/flight';
+import Painting from './painting';
 
 /** The next project's painting at the end of a page; it flies to the top of that page when clicked. */
 export default function NextProject({ after }: { after: string }) {
@@ -23,8 +24,7 @@ export default function NextProject({ after }: { after: string }) {
         setTimeout(() => router.push(`/p/${id}`), 460);
       }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element -- same file as the page it opens */}
-      <img src={painting(id)} alt="" loading="lazy" />
+      <Painting id={id} className="next-painting" lazy />
       <span className="font-sans text-3xl font-[550] tracking-tight md:text-5xl">Next, {projects[id].title}</span>
     </Link>
   );

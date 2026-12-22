@@ -7,8 +7,8 @@
  * 3. Each stroke is a bundle of bristles with their own colour and height; the height is lit from the top left,
  *    which is what makes the paint look thick.
  *
- * Message in:  { canvas?: OffscreenCanvas, scene, seed, live, save }  (canvas: only the first time; live: show every step and
- *              paint over what's there; save: also return a webp)
+ * Message in:  { canvas?: OffscreenCanvas, over?: ImageBitmap, scene, seed, live, save }  (canvas: only the first time; live:
+ *              show every step and paint over `over`, or the saved painting; save: also return a webp)
  * Message out: { progress: 0..1 }, then { done: true, blob? }
  * The saved paintings in public/paint/*.webp are seed 0, made by scripts/bake-paintings.cjs with this same file.
  */
@@ -59,9 +59,9 @@ const S={
 
 const surface=()=>new OffscreenCanvas(W,H).getContext('2d',{willReadFrequently:true});
 let canvas,o,hc;
-async function paint({canvas:given,scene,seed=0,live=false,save=false}){
+async function paint({canvas:given,over,scene,seed=0,live=false,save=false}){
   if(given){canvas=given;o=surface();hc=surface();o.fillStyle='#8a7a70';o.fillRect(0,0,W,H);hc.fillStyle='#808080';hc.fillRect(0,0,W,H);
-    if(live)o.drawImage(await createImageBitmap(await(await fetch(scene+'.webp')).blob()),0,0)}
+    if(live)o.drawImage(over??await createImageBitmap(await(await fetch(scene+'.webp')).blob()),0,0)}
   K=seed;const r=rng(91),show=canvas.getContext('2d');
   let rc=surface();S[scene](rc);
   if(seed){ // another day: the light shifts, and half the time the view is mirrored
