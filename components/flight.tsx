@@ -69,7 +69,7 @@ export default function FlightLayer() {
     } else if (from) {
       const pose = framePose();
       const px = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, `${v}px`]));
-      frame.animate([
+      for (const part of [frame, el.querySelector('.hero-shadow')!]) part.animate([
         { ...px({ left: from.x, top: from.y, width: from.width, height: from.height, borderWidth: 0, borderRadius: from.radius }), transform: 'none' },
         { ...px({ left: pose.x - pose.width / 2, top: pose.y - pose.height / 2, width: pose.width, height: pose.height, borderWidth: pose.border, borderRadius: 0 }), transform: `rotate(${pose.angle}rad)` },
       ], { duration: duration * 0.9, easing });
@@ -112,6 +112,7 @@ export default function FlightLayer() {
       {item && (
         <div className="hero" key={flight.id + flight.way}>
           <div className="hero-scene">
+            <div className="hero-shadow" />
             <div className="hero-frame">
               <Painting id={item.id} />
             </div>

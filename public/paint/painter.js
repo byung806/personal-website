@@ -57,6 +57,21 @@ const S={
  reels(c){sky(c,[[0,'#3f6f9a'],[.3,'#e6a57e'],[.5,'#ffcf94'],[.58,'#ffe6b8']],[[0,'#b86a5c'],[1,'#ffe9c6']],.85,2.2,.48);glow(c,.68,.46,.26,'#fff4cf',1);c.fillStyle='#fffbe6';c.beginPath();c.arc(.68*W,.46*H,46,0,7);c.fill();for(let i=0;i<6;i++){const t=i/5,L=ramp([[0,'#eba877'],[1,'#a85a3a']])(t),D=ramp([[0,'#b9745c'],[1,'#4e2620']])(t);px(c,(u,v)=>{const q=u*(1.6-.12*i)+i*1.37+shift()*.31,y=.54+i*.085-.085*Math.abs(Math.sin(q*2.3))**1.4;if(v<y)return null;const sh=ss(-.12,.12,Math.sin(q*4.6+.4)*.12+(v-y)*.8-.03);return mc(L,D,cl(sh+(n2(u*9,v*120)-.5)*.25))},.4,1)}}
 };
 
+// Safari has no canvas filters, so there the two that are needed are worked out by hand
+const FILTERS='filter' in OffscreenCanvasRenderingContext2D.prototype;
+function blurred(src,sd){ // three box blurs each way come out as a gaussian
+  if(FILTERS){const c=surface();c.filter=`blur(${sd}px)`;c.drawImage(src,0,0);return c.getImageData(0,0,W,H).data}
+  const d=src.getContext('2d').getImageData(0,0,W,H).data,r=Math.max(1,Math.round((Math.sqrt(4*sd*sd+1)-1)/2)),line=new Uint8ClampedArray(W);
+  const run=(at,n,step)=>{for(let i=0,p=at;i<n;i++,p+=step)line[i]=d[p];let s=0;for(let i=-r;i<=r;i++)s+=line[cl(i,0,n-1)];for(let i=0,p=at;i<n;i++,p+=step){d[p]=s/(2*r+1);s+=line[Math.min(i+r+1,n-1)]-line[Math.max(i-r,0)]}};
+  for(let k=0;k<3;k++)for(let ch=0;ch<3;ch++){for(let y=0;y<H;y++)run(y*W*4+ch,W,4);for(let x=0;x<W;x++)run(x*4+ch,H,W*4)}
+  return d}
+function recolour(ctx,deg,sat,bright){ // the same sums as CSS hue-rotate(), saturate() and brightness()
+  const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),l=[.213,.715,.072];
+  const hue=[[.213+c*.787-s*.213,.715-c*.715-s*.715,.072-c*.072+s*.928],[.213-c*.213+s*.143,.715+c*.285+s*.14,.072-c*.072-s*.283],[.213-c*.213-s*.787,.715-c*.715+s*.715,.072+c*.928+s*.072]];
+  const im=ctx.getImageData(0,0,W,H),d=im.data;
+  for(let i=0;i<d.length;i+=4){const [r,g,b]=hue.map(m=>cl(m[0]*d[i]+m[1]*d[i+1]+m[2]*d[i+2],0,255)),y=(l[0]*r+l[1]*g+l[2]*b)*(1-sat);d[i]=(y+r*sat)*bright;d[i+1]=(y+g*sat)*bright;d[i+2]=(y+b*sat)*bright}
+  ctx.putImageData(im,0,0)}
+
 const surface=()=>new OffscreenCanvas(W,H).getContext('2d',{willReadFrequently:true});
 let canvas,o,hc;
 async function paint({canvas:given,over,scene,seed=0,live=false,save=false}){
@@ -65,7 +80,7 @@ async function paint({canvas:given,over,scene,seed=0,live=false,save=false}){
   K=seed;const r=rng(91),show=canvas.getContext('2d');
   let rc=surface();S[scene](rc);
   if(seed){ // another day: the light shifts, and half the time the view is mirrored
-    const g=surface(),q=rng(5);q();g.filter=`hue-rotate(${(q()-.5)*44}deg) saturate(${.85+q()*.4}) brightness(${.9+q()*.22})`;
+    const g=surface(),q=rng(5);q();const look=[(q()-.5)*44,.85+q()*.4,.9+q()*.22];if(FILTERS)g.filter=`hue-rotate(${look[0]}deg) saturate(${look[1]}) brightness(${look[2]})`;else recolour(rc,...look);
     if(q()<.5){g.translate(W,0);g.scale(-1,1)}g.drawImage(rc.canvas,0,0);rc=g}
   const ref=rc.canvas;
   o.lineCap=hc.lineCap='round';o.lineJoin='round';
@@ -73,7 +88,7 @@ async function paint({canvas:given,over,scene,seed=0,live=false,save=false}){
   const light=()=>{const im=o.getImageData(0,0,W,H),a=im.data,h=hc.getImageData(0,0,W,H).data;for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=(y*W+x)*4,e=(h[i+4+W*4]-h[i-4-W*4])*.17;a[i]-=e;a[i+1]-=e;a[i+2]-=e}show.putImageData(im,0,0)};
   const brushes=[34,17,9,5],share=[.16,.24,.28,.32];let before=0;
   for(let b0=0;b0<4;b0++){const R=brushes[b0];
-    const bc=surface();bc.filter=`blur(${R*.45}px)`;bc.drawImage(ref,0,0);const d=bc.getImageData(0,0,W,H).data,cur=o.getImageData(0,0,W,H).data;
+    const d=blurred(ref,R*.45),cur=o.getImageData(0,0,W,H).data;
   const L=(x,y)=>{const i=(cl(y|0,0,H-1)*W+cl(x|0,0,W-1))*4;return d[i]*.3+d[i+1]*.59+d[i+2]*.11};const g=R*.72,pts=[];for(let y=0;y<H;y+=g)for(let x=0;x<W;x+=g)pts.push([x+(r()-.5)*g,y+(r()-.5)*g]);for(let i=pts.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pts[i],pts[j]]=[pts[j],pts[i]]}
   const T=R>30?0:R>12?14:R>7?24:32;
   let n=0,t0=performance.now();for(const[x0,y0]of pts){n++;if((n&63)==0&&performance.now()-t0>(live?45:400)){if(live)light();postMessage({progress:before+share[b0]*n/pts.length});await new Promise(f=>setTimeout(f,0));t0=performance.now()}const i=(cl(y0|0,0,H-1)*W+cl(x0|0,0,W-1))*4,C=[d[i],d[i+1],d[i+2]];if(T&&Math.abs(C[0]-cur[i])+Math.abs(C[1]-cur[i+1])+Math.abs(C[2]-cur[i+2])<T*(1+r()))continue;

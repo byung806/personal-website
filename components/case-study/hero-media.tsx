@@ -22,19 +22,20 @@ export default function HeroMedia({ media, title, still }: { media: ShowcaseItem
 
   if (media.kind === 'chat') {
     return (
-      <div className="hero-chat">
+      <div className="hero-card hero-chat"><div>
         <h2>Minion</h2>
         <p className="me">remind me to switch the laundry in 40 min</p>
         <p>ok, 3:10</p>
         <p>also your haircut got moved to thursday at 3:30. want me to change your calendar?</p>
         <p className="me">yes</p>
-      </div>
+      </div></div>
     );
   }
-  const style = { '--ratio': media.ratio, maxWidth: media.kind === 'image' ? media.max : undefined } as CSSProperties;
+  const style = { '--ratio': media.ratio, maxWidth: media.kind === 'image' && media.max ? `min(${media.max}px, 62vw)` : undefined } as CSSProperties;
   if (media.kind === 'video') {
-    return <video ref={video} className="hero-video" style={style} src={still ? undefined : `${media.src}.mp4#t=${media.from}`} poster={`${media.src}.jpg`} muted loop playsInline preload="metadata" aria-label={title || undefined} />;
+    return <div className="hero-card hero-video" style={style}><video ref={video} src={still ? undefined : `${media.src}.mp4#t=${media.from}`} poster={`${media.src}.jpg`} muted loop playsInline preload="metadata" aria-label={title || undefined} /></div>;
   }
-  // eslint-disable-next-line @next/next/no-img-element -- already sized for this spot
-  return <img className={media.print ? 'hero-print' : 'hero-cutout'} style={style} src={media.src} alt={title} />;
+  /* eslint-disable @next/next/no-img-element -- already sized for this spot */
+  if (media.print) return <div className="hero-card hero-print" style={style}><img src={media.src} alt={title} /></div>;
+  return <img className="hero-cutout" style={style} src={media.src} alt={title} />;
 }
