@@ -232,6 +232,7 @@ body:has(.hero[data-flown]) :is(.nav-pill, .pill) { animation: hero-words .5s va
 @keyframes flight-sheet { from { background-color: transparent; } }
 .hero-media > * { --wide: 88vw; }
 @media (min-width: 768px) { .hero-media > * { --wide: 70vw; } }
+@media (min-width: 1280px) { .hero-media > * { --wide: min(70vw, 93vw - 490px); } } /* leaves room for .hero-label */
 .hero-video, .hero-print, .hero-cutout { width: min(var(--wide), var(--tall) * var(--ratio)); aspect-ratio: var(--ratio); }
 .hero-video { border-radius: clamp(12px, 1.4vw, 20px); object-fit: cover; object-position: left; } /* Echo's level sits at the left of its frame */
 .hero-print { border-radius: 10px; }
@@ -243,15 +244,28 @@ body:has(.hero[data-flown]) :is(.nav-pill, .pill) { animation: hero-words .5s va
 .hero-chat .me { align-self: flex-end; color: #fff; background: #0a6cf0; border-radius: 1.25em; border-bottom-right-radius: .35em; }
 .hero-title { position: relative; z-index: 1; padding: clamp(2.25rem, 5svh, 3.5rem) 1.5rem 0; text-align: center; }
 @keyframes hero-words { from { opacity: 0; transform: translateY(20px); } }
-/* The painting's wall label: beside it where there's room, otherwise under the title. The word sits on a brushstroke that
-   paints itself across as the painting does. */
-.hero-label { position: relative; z-index: 2; width: fit-content; margin: 1.75rem auto 0; font: 400 13px/1.3 var(--font-sans); color: #5d5b66; text-align: center; }
-.hero-label button { position: relative; min-width: 5.4rem; padding: .3rem .25rem .95rem; font: 550 20px/1.2 var(--font-sans); letter-spacing: -.01em; color: #17161a; }
-.hero-label svg { position: absolute; left: 0; bottom: .25rem; width: 100%; height: 11px; overflow: visible; fill: none; stroke: var(--paint); stroke-linecap: round; clip-path: inset(-4px calc(100% - var(--done) * 100%) -4px -4px); transition: clip-path .25s linear; }
+/* A note about the painting, as crooked as its frame: under the corner where there's room, otherwise under the title. Its
+   arrow and underline are brushed on in the project's colour; the underline paints itself across as the painting does. */
+.hero-label { position: relative; z-index: 2; width: fit-content; margin: 2rem auto 0; font: 400 14px/1.35 var(--font-sans); color: #5d5b66; text-align: center; transform: rotate(-1.5deg); }
+.hero-label button { position: relative; min-width: 7.1rem; padding: .2rem .25rem .8rem; font: 550 27px/1.15 var(--font-sans); letter-spacing: -.02em; color: #17161a; }
+.hero-label p { margin-top: .3rem; }
+.hero-label svg { position: absolute; overflow: visible; fill: none; stroke: var(--paint); stroke-linecap: round; stroke-linejoin: round; }
+.hero-stroke { left: 0; bottom: .1rem; width: 100%; height: 12px; clip-path: inset(-4px calc((1 - var(--done)) * (100% + 8px) - 4px) -4px -4px); transition: clip-path .25s linear; }
+.hero-arrow { right: calc(100% + .35rem); bottom: .95rem; width: 58px; transform-origin: 90% 90%; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
 .hero-label button[aria-disabled='true'] { cursor: default; }
-@media (min-width: 1024px) { .hero-label { position: absolute; top: calc(var(--edge) + 1.1rem); right: calc(3.5vw + .5rem); margin: 0; text-align: left; } .hero-label button { margin-left: -.25rem; text-align: left; } }
-@media (hover: hover) and (pointer: fine) { .hero-label button:not([aria-disabled='true']):hover svg { animation: brush .45s var(--ease-out); } }
+@media (min-width: 1280px) { .hero-label { position: absolute; top: calc(var(--edge) + .8rem); right: calc(3.5vw + 1rem); margin: 0; text-align: left; } .hero-label button { margin-left: -.25rem; text-align: left; } }
+@media (hover: hover) and (pointer: fine) {
+  .hero-label button:not([aria-disabled='true']):hover .hero-stroke { animation: brush .45s var(--ease-out); }
+  .hero-label button:not([aria-disabled='true']):hover .hero-arrow { transform: translate(-2px, -5px) rotate(7deg); }
+}
 @keyframes brush { from { clip-path: inset(-4px 100% -4px -4px); } }
+/* After a flight, or on a repaint, the arrow is drawn: the tail, then its tip */
+.hero[data-flown] button:not([data-used]) .hero-arrow path, .hero-label button[aria-disabled='true'] .hero-arrow path { stroke-dasharray: 1 1.2; animation: draw .5s var(--ease-out) backwards; }
+.hero[data-flown] button:not([data-used]) .hero-arrow path { animation-delay: .75s; }
+.hero[data-flown] button:not([data-used]) .hero-arrow .tip { animation-delay: 1.05s; }
+.hero-label button[aria-disabled='true'] .hero-arrow path { animation: draw .5s var(--ease-out) backwards; }
+.hero-label button[aria-disabled='true'] .hero-arrow .tip { animation-delay: .28s; }
+@keyframes draw { from { stroke-dashoffset: 1.1; } }
 .hero-label button:active, .pill:active { transform: scale(.96); }
 @media (hover: hover) and (pointer: fine) { .pill:hover { transform: translateY(-1px); box-shadow: 0 14px 30px -8px rgba(0, 0, 0, .5); } .pill:active { transform: scale(.96); } .pill:hover .pill-arrow { transform: translateX(-3px); } }
 .pill { transition: transform .16s var(--ease-out), box-shadow .2s ease; }
@@ -262,7 +276,7 @@ body:has(.hero[data-flown]) :is(.nav-pill, .pill) { animation: hero-words .5s va
 .next-project:hover .next-painting { transform: scale(1.04); }
 .next-project::after { content: ''; position: absolute; inset: 0; background: rgba(14, 12, 28, .3); }
 .next-project span { position: relative; z-index: 1; padding: 0 1.5rem; }
-@media (prefers-reduced-motion: reduce) { .hero[data-flown] :is(.hero-title, .hero-label) { animation: none; } .next-painting, .drop img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hero[data-flown] :is(.hero-title, .hero-label), .hero-label :is(.hero-arrow path, .hero-stroke) { animation: none !important; } .next-painting, .drop img { transition: none; } }
 
 /* /play as snow globes (components/globes) */
 .globes { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; }
