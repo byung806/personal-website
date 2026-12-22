@@ -108,7 +108,7 @@ export default function Drops() {
     router.prefetch(`/p/${id}`);
     engine.current?.prepare(i);
     new Image().src = painting(id);
-    if (media.kind !== 'chat') new Image().src = media.kind === 'video' ? `${media.src}.jpg` : media.src;
+    if (media.kind !== 'trip') new Image().src = media.kind === 'video' ? `${media.src}.jpg` : media.src;
   };
 
   return (

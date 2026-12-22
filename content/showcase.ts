@@ -14,7 +14,7 @@ export type ShowcaseItem = {
   media: { share: number } & (
     | { kind: 'image'; src: string; ratio: number; max?: number; print?: boolean }
     | { kind: 'video'; src: string; ratio: number; from: number }
-    | { kind: 'chat' }
+    | { kind: 'trip' }
   );
 };
 
@@ -24,7 +24,7 @@ export const showcase: ShowcaseItem[] = [
   { id: 'stripe', color: '#5a3fd0', desktop: [0.145, 0.375, 0.115], phone: [0.3, 0.55, 0.23],
     media: { share: 0.31, kind: 'image', src: '/p/stripe/card.png', ratio: 1, max: 360 } },
   { id: 'minion', color: '#f2b61c', desktop: [0.352, 0.275, 0.093], phone: [0.77, 0.47, 0.17],
-    media: { share: 0.4, kind: 'chat' } },
+    media: { share: 0.62, kind: 'trip' } },
   { id: 'runway', color: '#5b2d86', desktop: [0.572, 0.35, 0.12], phone: [0.71, 0.97, 0.22],
     media: { share: 0.52, kind: 'image', src: `${media}/runway.webp`, ratio: 1 } },
   { id: 'reels', color: '#a85a3a', desktop: [0.815, 0.29, 0.106], phone: [0.26, 1.15, 0.2],

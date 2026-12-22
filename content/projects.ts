@@ -31,7 +31,7 @@ export const projects: Record<string, ProjectMetadata> = {
         id: 'minion',
         title: 'Minion',
         subtitle: 'PERSONAL PROJECT',
-        tagline: 'An assistant I text to keep track of things for me.',
+        tagline: 'An assistant that texts me first.',
         year: '2026',
         role: 'Solo Developer',
         tools: ['Python', 'OpenAI API', 'SQLite', 'iMessage'],
