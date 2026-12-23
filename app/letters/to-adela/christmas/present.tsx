@@ -128,7 +128,7 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="Bryan" draggable={false} className="block w-full object-cover" style={{ height: box.w * 0.98, objectPosition: '50% 8%' }} />
+          <img src={photo} alt="Adela and Bryan in front of a Christmas tree" draggable={false} className="block w-full object-cover" style={{ height: box.w * 0.98, objectPosition: '50% 0%' }} />
           <figcaption className="text-center leading-none" style={{ paddingTop: box.w * 0.032 }}>
             <Written show={open} delay={0.5} duration={1.5} size={box.w * 0.105} bold>merry christmas adela!</Written>
             <Written show={open} delay={2.1} duration={0.7} size={box.w * 0.075}>love, bryan</Written>
@@ -151,14 +151,14 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
           >
             <canvas aria-hidden className="absolute" style={{ left: -26, top: -26 }} />
             {/* The still sits behind the video, which Safari can leave blank for a moment */}
-            <span data-view className="relative block overflow-hidden bg-[#2a2140] bg-cover bg-center" style={{ backgroundImage: `url("${clip.image}")` }}>
+            <span data-view className="relative block overflow-hidden bg-[#17171a] bg-cover bg-center" style={{ backgroundImage: `url("${clip.image}")` }}>
               {clip.video ? (
                 <video src={phase === 'tied' ? undefined : clip.video} poster={clip.image} muted loop playsInline preload="metadata" className="h-full w-full object-cover" />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={clip.image} alt="" draggable={false} className="h-full w-full object-cover" />
               )}
-              <span data-shade className="absolute inset-0 bg-[#0d0a22] transition-opacity duration-500" />
+              <span data-shade className="absolute inset-0 bg-[#08090b] transition-opacity duration-500" />
             </span>
           </button>
         ))}
@@ -181,7 +181,7 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
           aria-label="close"
           tabIndex={-1}
           onClick={() => show.current?.focus(null)}
-          className="absolute inset-0 bg-[#080616] transition-opacity duration-300"
+          className="absolute inset-0 bg-black transition-opacity duration-300"
           style={{ zIndex: 20, opacity: focus === null ? 0 : 0.72, pointerEvents: focus === null ? 'none' : 'auto' }}
         />
 
@@ -210,7 +210,7 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
         )}
 
         {gallery && (
-            <div className="hint absolute bottom-3 flex -translate-x-1/2 flex-col items-center text-[#4b3157]" style={{ zIndex: 14, left: 'calc(50% - min(17vw, 110px))' }}>
+            <div className="hint absolute bottom-3 flex -translate-x-1/2 flex-col items-center text-[#f3e6d2]" style={{ zIndex: 14, left: 'calc(50% - min(17vw, 110px))' }}>
               <span className="whitespace-nowrap text-[22px] font-bold leading-none">tap any of them</span>
               <button
                 type="button"

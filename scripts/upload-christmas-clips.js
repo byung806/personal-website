@@ -13,7 +13,7 @@ const dir = path.join(__dirname, '..', 'public', FOLDER);
 
 (async () => {
   const { blobs: old } = await list({ prefix: `${FOLDER}/` });
-  for (const name of fs.readdirSync(dir).filter((n) => /^\d+-[pl]\.(jpg|mp4)$/.test(n)).sort()) {
+  for (const name of fs.readdirSync(dir).filter((n) => /^(\d+-[pl]\.(jpg|mp4)|photo\.jpg)$/.test(n)).sort()) {
     await put(`${FOLDER}/${name}`, fs.readFileSync(path.join(dir, name)), { access: 'public', addRandomSuffix: true });
     console.log(name);
   }
