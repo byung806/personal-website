@@ -52,3 +52,6 @@ prisma/journal-photos.json
 
 # Personal journal entries (titles/bodies/comments) — keep out of the public repo
 prisma/journal-data.local.js
+
+# Christmas present photos and videos, never in this public repo (served from Vercel Blob)
+public/christmas-2026/
