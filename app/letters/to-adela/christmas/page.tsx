@@ -13,6 +13,6 @@ export const dynamic = 'force-dynamic';
 const FALLBACK = '/letters/adela/img6.JPG';
 
 export default async function AdelaChristmasPage() {
-  const { photo, clips } = await getMedia();
-  return <Present photo={photo ?? FALLBACK} clips={clips} />;
+  const { photo, film, clips } = await getMedia();
+  return <Present photo={photo ?? FALLBACK} film={film} clips={clips} />;
 }

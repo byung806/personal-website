@@ -18,7 +18,7 @@ const HINT: Record<Phase, string> = {
 /** Long enough to see who is inside before he gets going. */
 const PAUSE = 700;
 
-export default function Present({ photo, clips }: { photo: string; clips: Clip[] }) {
+export default function Present({ photo, film, clips }: { photo: string; film?: string; clips: Clip[] }) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -34,6 +34,8 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
   const [phase, setPhase] = useState<Phase>('tied');
   const [stage, setStage] = useState<Stage>('off');
   const [focus, setFocus] = useState<Focus>(null);
+  /** Where saving the video has got to. A phone may need a second touch, with the file at hand. */
+  const [saving, setSaving] = useState<'idle' | 'busy' | 'failed' | File>('idle');
   const [read, setRead] = useState(false);
   const [muted, setMuted] = useState(false);
   const [ready, setReady] = useState(false);
@@ -86,6 +88,34 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
     const t = setTimeout(() => show.current?.start(audio.current?.state === 'running' ? audio.current : null), PAUSE);
     return () => clearTimeout(t);
   }, [phase]);
+
+  const save = async () => {
+    if (saving === 'busy') return;
+    let file = saving instanceof File ? saving : null;
+    if (!file) {
+      setSaving('busy');
+      try {
+        const r = await fetch(film!);
+        if (!r.ok) throw new Error(r.statusText);
+        file = new File([await r.blob()], 'merry christmas adela.mp4', { type: 'video/mp4' });
+      } catch {
+        setSaving('failed');
+        return;
+      }
+    }
+    // On a phone, the share sheet is the way into its photos. It only opens soon after a touch
+    if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      const shared = await navigator.share({ files: [file] }).then(() => true, () => false);
+      setSaving(shared ? 'idle' : file);
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    setSaving('idle');
+  };
 
   /** Browsers only allow sound that begins with a touch, so opening the present is what unlocks the music. */
   const unlock = () => {
@@ -208,14 +238,17 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
 
         {gallery && (
           <div className="transition-opacity duration-300" style={{ opacity: focus === null ? 1 : 0, pointerEvents: focus === null ? 'auto' : 'none' }}>
-            <p className="absolute bottom-7 left-[calc(50%-46px)] m-0 -translate-x-full whitespace-nowrap text-[22px] font-bold leading-none">tap any of them</p>
-            <button
-              type="button"
-              onClick={() => show.current?.pack(() => gift.current?.close(() => show.current?.stop()))}
-              className="absolute bottom-4 left-[calc(50%+46px)] min-h-11 whitespace-nowrap text-[20px] font-medium"
-            >
-              wrap it back up
-            </button>
+            <p className="absolute bottom-[42px] left-[calc(50%-46px)] m-0 -translate-x-full whitespace-nowrap text-[22px] font-bold leading-none">tap any of them</p>
+            <div className="absolute bottom-2 left-[calc(50%+46px)] flex flex-col items-start whitespace-nowrap text-[20px] font-medium leading-none">
+              {film && (
+                <button type="button" onClick={save} className="min-h-11">
+                  {saving === 'idle' ? 'save as video' : saving === 'busy' ? 'saving...' : saving === 'failed' ? 'try saving again' : <b>tap to save it</b>}
+                </button>
+              )}
+              <button type="button" onClick={() => show.current?.pack(() => gift.current?.close(() => show.current?.stop()))} className="min-h-11">
+                wrap it back up
+              </button>
+            </div>
           </div>
         )}
 

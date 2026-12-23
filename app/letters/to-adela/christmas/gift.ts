@@ -558,7 +558,9 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
     ctx.shadowBlur = blur * dpr;
     ctx.shadowOffsetX = 6000 * dpr;
     ctx.shadowOffsetY = dy * dpr;
-    ctx.translate(-6000, 0);
+    // Moved along the screen, like the shadow, however far what is being painted is turned
+    const m = ctx.getTransform();
+    ctx.setTransform(m.a, m.b, m.c, m.d, m.e - 6000 * dpr, m.f);
     paint();
     ctx.restore();
   }
