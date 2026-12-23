@@ -13,9 +13,14 @@ const dir = path.join(__dirname, '..', 'public', FOLDER);
 
 (async () => {
   const { blobs: old } = await list({ prefix: `${FOLDER}/` });
+  const files = [];
   for (const name of fs.readdirSync(dir).filter((n) => /^(\d+-[pl]\.(jpg|mp4)|photo\.jpg)$/.test(n)).sort()) {
-    await put(`${FOLDER}/${name}`, fs.readFileSync(path.join(dir, name)), { access: 'public', addRandomSuffix: true });
+    const { url } = await put(`${FOLDER}/${name}`, fs.readFileSync(path.join(dir, name)), { access: 'public', addRandomSuffix: true });
+    files.push({ name, url });
     console.log(name);
   }
-  if (old.length) await del(old.map((b) => b.url));
+  // What the page reads to find them
+  await put(`${FOLDER}/list.json`, JSON.stringify(files), { access: 'public', addRandomSuffix: false, cacheControlMaxAge: 60, contentType: 'application/json' });
+  const gone = old.filter((b) => !b.pathname.endsWith('/list.json'));
+  if (gone.length) await del(gone.map((b) => b.url));
 })();

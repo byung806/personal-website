@@ -1,11 +1,12 @@
 import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
-import { list } from '@vercel/blob';
 
 /** One ornament on the tree. Portrait ('p') or landscape ('l'); without `video` it is a photo. */
 export type Clip = { shape: 'p' | 'l'; image: string; video?: string };
 
 const FOLDER = 'christmas-2026';
+/** Written by scripts/upload-christmas-clips.js. Reading it takes no key, which the live site doesn't have. */
+const LIST = `https://unc3xhh7tqstowag.public.blob.vercel-storage.com/${FOLDER}/list.json`;
 
 /**
  * The photos and videos are too personal for this public repo. They live in Vercel Blob, named like 03-l.mp4 with a poster
@@ -15,7 +16,7 @@ export async function getMedia(): Promise<{ photo?: string; clips: Clip[] }> {
   const local = join(process.cwd(), 'public', FOLDER);
   const files = !process.env.VERCEL && existsSync(local)
     ? readdirSync(local).map((name) => ({ name, url: `/${FOLDER}/${name}` }))
-    : await list({ prefix: `${FOLDER}/` }).then((r) => r.blobs.map((b) => ({ name: b.pathname.split('/').pop()!, url: b.url })), () => []);
+    : await fetch(LIST, { cache: 'no-store' }).then((r): Promise<{ name: string; url: string }[]> => r.json()).catch(() => []);
   let photo: string | undefined;
   const clips = new Map<string, Partial<Clip>>();
   for (const { name, url } of files) {

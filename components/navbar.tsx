@@ -15,7 +15,7 @@ const OVERLAY_HEADER_ROUTES = ['/p/planet-garden', '/fun', '/play', '/letters'];
 
 export default function HeroSection() {
   const pathname = usePathname();
-  if (pathname === '/minion' || pathname.startsWith('/minion/') || pathname === '/days' || pathname === '/memories' || pathname.startsWith('/memories/')) return null;
+  if (pathname === '/minion' || pathname.startsWith('/minion/') || pathname === '/days' || pathname === '/memories' || pathname === '/letters/to-adela/christmas' || pathname.startsWith('/memories/')) return null;
   const isPlayPage = pathname === '/play' || pathname.startsWith('/play/') || pathname.startsWith('/letters');
   const showBackButton = pathname.startsWith('/p/');
   const painted = showcase.some((s) => pathname === `/p/${s.id}`);
