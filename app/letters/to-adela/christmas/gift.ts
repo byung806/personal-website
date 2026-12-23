@@ -4,7 +4,7 @@
  */
 
 export type Phase = 'tied' | 'wrapped' | 'open';
-export type Gift = { resize(): void; advance(): void; reset(): void; destroy(): void };
+export type Gift = { resize(): void; advance(): void; /** Wraps the box up again, then calls `done`. */ close(done: () => void): void; destroy(): void };
 
 type Pt = { x: number; y: number };
 type Node = Pt & { px: number; py: number; home: Pt };
@@ -42,6 +42,8 @@ function seeded(seed: number) {
   };
 }
 
+const swift = (t: number) => { const k = clamp(t); return k * k * (3 - 2 * k); };
+
 export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPhase(p: Phase): void; onReady(): void }): Gift {
   const ctx = canvas.getContext('2d')!;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -67,6 +69,8 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
   let grip: { offset: Pt; at: Pt } | null = null;
   let auto = 0; // seconds into being untied by a tap
   let tag = { a: -0.16, v: 0 };
+  let closing: number | null = null; // seconds into being wrapped up again
+  let closed = () => {};
 
   let pointer: { id: number; start: Pt; at: Pt; t: number; v: Pt; tear: Tear | null; moved: boolean } | null = null;
   let raf = 0, last = 0, still = 0;
@@ -290,6 +294,14 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
     setPhase('wrapped');
   }
 
+  function wrapped() {
+    closing = null;
+    tag.v = 1.5;
+    setPhase('tied');
+    closed();
+    invite(4000);
+  }
+
   // ── Tearing ──
 
   const cell = (i: number) => ({ x: (((i % GRID.w) + 0.5) / GRID.w) * W, y: ((Math.floor(i / GRID.w) + 0.5) / GRID.h) * H });
@@ -455,6 +467,11 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
 
   /** Moves everything on by dt; returns whether anything still moves. */
   function step(dt: number) {
+    if (closing !== null) {
+      closing += dt;
+      if (closing > 2.4) wrapped();
+      return true;
+    }
     let busy = false;
     if (!ribbonGone) {
       if (phase === 'tied') {
@@ -576,6 +593,24 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
   function drawPaper() {
     ctx.save();
     ctx.translate(X, Y);
+    if (closing !== null) {
+      // The paper comes round from behind the box, one side and then the other
+      for (const dir of [0, 1]) {
+        const u = swift((closing - dir * 0.3) / 0.55);
+        if (!u) continue;
+        const half = W * 0.505;
+        ctx.save();
+        ctx.translate(dir * W, 0);
+        ctx.scale(u, 1);
+        ctx.save();
+        if (closing < 1) lift('rgba(60,25,15,0.35)', 14, 5);
+        ctx.drawImage(sheet!, dir * (W - half) * dpr, 0, half * dpr, H * dpr, dir * -half, 0, half, H);
+        ctx.restore();
+        ctx.fillStyle = `rgba(110,40,45,${0.4 * (1 - u)})`;
+        ctx.fillRect(dir * -half, 0, half, H);
+        ctx.restore();
+      }
+    }
     if (sheet && phase !== 'open') {
       ctx.save();
       if (covered.includes(false) || tears.length) lift('rgba(60,25,15,0.4)', 6, 2);
@@ -690,10 +725,11 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
     satin(face, (t) => width(0.5 + t * 0.5), (t) => 0.42 + 0.5 * Math.sin(t * Math.PI * 1.15) ** 2 - 0.3 * t ** 4);
   }
 
-  function drawTag(w: number) {
+  function drawTag(w: number, grown: number) {
     const L = W * 0.21;
     ctx.save();
     ctx.translate(knot.x, knot.y);
+    ctx.scale(grown, grown);
     ctx.rotate(tag.a - 0.72);
     ctx.strokeStyle = '#a98363';
     ctx.lineWidth = Math.max(1, W * 0.004);
@@ -728,23 +764,31 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
     if (ribbonGone) return;
     const w = W * 0.066;
     const flat = (t: number) => 0.46 + 0.2 * Math.sin(t * 9 + 1);
-    for (const arm of arms) {
-      const pts = smooth(arm.nodes, 5);
-      cast(pts, w, phase === 'tied' ? 5 : 12, phase === 'tied' ? 2 : 8);
-      satin(pts, () => w, (t, a) => flat(t) - (phase === 'tied' ? 0.25 * (1 - t) ** 6 : 0) + 0.12 * Math.sin(a * 2));
-    }
-    const tied = phase === 'tied';
+    const tied = phase === 'tied' || closing !== null;
+    // While it is being tied: the bands reach the middle, then the bow grows out of it
+    const done = (from: number, secs: number) => (closing === null ? 1 : swift((closing - from) / secs));
+    const pop = (from: number) => (closing === null ? 1 : closing < from ? 0 : 1 - Math.exp(-(closing - from) * 9) * Math.cos((closing - from) * 14));
+    arms.forEach((arm, i) => {
+      const all = smooth(arm.nodes, 5);
+      const pts = all.slice(Math.round((1 - done(i < 2 ? 0.85 : 1.05, 0.4)) * all.length));
+      if (pts.length < 2) return;
+      cast(pts, w, tied ? 5 : 12, tied ? 2 : 8);
+      satin(pts, () => w, (t, a) => flat(t) - (tied ? 0.25 * (1 - t) ** 6 : 0) + 0.12 * Math.sin(a * 2));
+    });
     tails.forEach((tail) => {
-      const pts = smooth(tail.nodes, 6);
+      const all = smooth(tail.nodes, 6);
+      const pts = all.slice(0, Math.round(done(1.5, 0.45) * all.length));
+      if (pts.length < 3) return;
       cast(pts, w * 0.9, 9, 5);
       satin(pts, (t) => w * (0.5 + 0.5 * Math.min(1, t * 4)), (t, a) => 0.5 + 0.3 * Math.sin(t * 7 + a * 1.5), true);
     });
-    drawTag(w);
-    if (tied) {
+    const bow = pop(1.4), label = pop(1.75);
+    if (label) drawTag(w, label);
+    if (tied && bow) {
       // The loop on the pulled side slips through first, then the other
       const near = 1 - clamp(pull * 1.7), far = 1 - clamp(pull * 1.7 - 0.7);
-      loop(-1, side < 0 ? near : far, w);
-      loop(1, side > 0 ? near : far, w);
+      loop(-1, (side < 0 ? near : far) * bow, w);
+      loop(1, (side > 0 ? near : far) * pop(1.48), w);
       const k = w * (0.62 - 0.12 * pull);
       const knotPts = Array.from({ length: 9 }, (_, i) => ({ x: knot.x - k * 0.8 + (i / 8) * k * 1.6, y: knot.y + Math.sin((i / 8) * Math.PI) * -k * 0.12 }));
       cast(knotPts, k * 1.9, 6, 3);
@@ -889,7 +933,7 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
     if (loaded) print();
     wrap();
     tie();
-    ribbonGone = phase !== 'tied';
+    ribbonGone = phase !== 'tied' && closing === null;
     if (loaded) draw();
   }
 
@@ -923,12 +967,17 @@ export function createGift(canvas: HTMLCanvasElement, opts: { font: string; onPh
       }
       wake();
     },
-    reset() {
+    close(done) {
       wrap();
       tie();
-      setPhase('tied');
-      draw();
-      invite(4000);
+      closed = done;
+      if (calm) {
+        wrapped();
+        draw();
+        return;
+      }
+      closing = 0;
+      wake();
     },
     destroy() {
       dead = true;

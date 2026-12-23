@@ -151,8 +151,8 @@ const ORNAMENTS: ((g: G, t: number) => void)[] = [
 export const ORNAMENT_COUNT = ORNAMENTS.length;
 const TAKES = [0, 1, 2];
 
-function sheet(w: number, h: number, scale: number, draw: (g: G, take: number) => void, takes = TAKES.length) {
-  return TAKES.slice(0, takes).map((take) => {
+function sheet(w: number, h: number, scale: number, draw: (g: G, take: number) => void) {
+  return TAKES.map((take) => {
     const c = document.createElement('canvas');
     c.width = Math.ceil(w * scale);
     c.height = Math.ceil(h * scale);
@@ -246,26 +246,28 @@ export function drawGarland(kind: number, w: number, scale: number) {
   });
 }
 
-/** One layer of branches, `top` wide at the top and `w` at the bottom, where it ends in a row of drooping tips. */
-export function drawBough(top: number, w: number, h: number, kind: number, scale: number) {
-  return sheet(w + 8, h + 8, scale, (g, take) => {
-    const tips = Math.round(w / 34), x0 = (w - top) / 2 + 4;
-    const points: P[] = [[x0, 6], [x0 + top * 0.3, 3], [x0 + top * 0.7, 5], [x0 + top, 4]];
-    // Down the right side, sweeping out, then back along the tips
-    for (const u of [0.35, 0.7]) points.push([mix(x0 + top, w, u ** 1.6), mix(6, h - 18, u)]);
-    for (let i = 0; i < tips; i++) {
-      const x = w + 2 - (i * w) / tips, step = w / tips;
-      points.push([x, h - 15 + Math.sin(i * 2.1 + kind) * 2], [x - step * 0.4, h + 3], [x - step * 0.62, h + 2], [x - step, h - 15]);
+/** The box he comes in, seen from the front, as wide as 300 and as high as 390. He goes between its back and its front. */
+export function drawBox(part: 'back' | 'front', scale: number) {
+  return sheet(300, 390, scale, (g, take) => {
+    const card = { sharp: true, gap: 9, crayon: 5 };
+    if (part === 'back') {
+      shape(g, [[34, 26], [266, 26], [266, 240], [34, 240]], BROWN, take, card);
+      shape(g, [[5, 5], [34, 26], [34, 240], [5, 240]], TAN, take, card);
+      shape(g, [[295, 5], [266, 26], [266, 240], [295, 240]], TAN, take, card);
+      shape(g, [[5, 5], [295, 5], [266, 26], [34, 26]], TAN, take, card);
+      return;
     }
-    for (const u of [0.7, 0.35]) points.push([mix(x0, 6, u ** 1.6), mix(6, h - 18, u)]);
-    shape(g, points, '#86bf72', take, { gap: 12.5, crayon: 4.1, line: 2.6 });
-  }, 1);
-}
-
-export function drawTrunk(scale: number) {
-  return sheet(90, 64, scale, (g, take) => {
-    shape(g, [[30, 4], [60, 4], [62, 40], [70, 59], [52, 56], [45, 60], [37, 56], [20, 59], [28, 40]], BROWN, take, { line: 2.6 });
-  }, 1);
+    // Tissue paper, then the front of the box with holes for him to breathe
+    const tissue = Array.from({ length: 15 }, (_, i) => [8 + i * 20.3, i % 2 ? 163 + Math.sin(i * 2.4) * 9 : 188 + Math.sin(i * 1.7) * 5]);
+    shape(g, [...tissue, [292, 225], [8, 225]], PINK, take, { sharp: true, gap: 7, line: 2.6 });
+    shape(g, [[5, 200], [295, 200], [295, 385], [5, 385]], TAN, take, card);
+    for (const [x, y] of [[126, 262], [150, 254], [174, 262], [137, 284], [163, 284]]) shape(g, ring(x, y, 7, 7, 9), INK, take, { solid: true, line: 1 });
+    for (const x of [42, 258]) {
+      mark(g, [[x, 352], [x, 316]], INK, 4, take);
+      mark(g, [[x - 11, 328], [x, 314], [x + 11, 328]], INK, 4, take, true);
+    }
+    mark(g, [[24, 364], [276, 364]], INK, 3, take);
+  });
 }
 
 /**

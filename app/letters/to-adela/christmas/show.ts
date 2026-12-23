@@ -7,14 +7,16 @@
  */
 import { BAR, BEAT, createMusic, SONG_BARS } from './music';
 import { drawFrame } from './frames';
-import { drawBough, drawDino, drawGarland, drawOrnament, drawTrunk, GARLAND_HEIGHT, ORNAMENT_COUNT } from './doodles';
+import { drawBox, drawDino, drawGarland, drawOrnament, GARLAND_HEIGHT, ORNAMENT_COUNT } from './doodles';
 
-export type Stage = 'off' | 'building' | 'gallery';
+export type Stage = 'off' | 'building' | 'gallery' | 'packing';
 export type Focus = number | 'letter' | null;
 export type Show = {
   /** Puts the dinosaur in the present, ready to be found. */
   hide(): void;
   start(audio: AudioContext | null): void;
+  /** Takes the tree down and puts him back in his box, then calls `done`. */
+  pack(done: () => void): void;
   stop(): void;
   focus(which: Focus): void;
   mute(on: boolean): void;
@@ -26,11 +28,13 @@ export type Show = {
 type Parts = {
   screen: HTMLElement;
   world: HTMLElement;
-  /** Empty; the branches, garlands and ornaments go in here. */
+  /** Empty; the garlands and ornaments go in here. */
   trimmings: HTMLElement;
   letter: HTMLElement;
   /** Holds a canvas that he is painted on. */
   dino: HTMLElement;
+  /** The back and the front of his box, both canvases. */
+  box: HTMLCanvasElement[];
   cards: HTMLElement[];
   /** Portrait or landscape, one for each card. */
   shapes: ('p' | 'l')[];
@@ -41,19 +45,19 @@ type Parts = {
 type Pose = { x: number; y: number; s: number; r: number; q: number };
 type Row = { top: number; bottom: number; half: number; begins: number; done: number };
 type Slot = { x: number; y: number; w: number; h: number; tilt: number; row: number; from: number; lands: number };
-type Trim = { el: HTMLCanvasElement; takes: HTMLCanvasElement[]; kind: 'bough' | 'garland' | 'ornament'; x: number; row: number; at: number; swing: number; speed: number; shown: number };
+type Trim = { el: HTMLCanvasElement; takes: HTMLCanvasElement[]; kind: 'garland' | 'ornament'; x: number; row: number; at: number; swing: number; speed: number; shown: number };
 
-const LEAD = 2.7; // from the paper coming off to the first photo landing
-const EACH = BAR; // one photo a bar
+const LEAD = 2.9; // from the paper coming off to the first photo landing
+const EACH = BEAT * 5; // long enough for each clip to play a little
 const END = SONG_BARS * BAR;
 const PLAYING = 4;
 
 /** The tree, top to bottom, and how much each row is scaled so its sides slope evenly. */
 const TREE: [string, number][] = [['p', 1.08], ['pp', 1], ['plp', 0.88], ['lpl', 1], ['pplp', 1.06]];
 const SIZE = { p: { w: 84, h: 122 }, l: { w: 126, h: 122 } };
-const GAP = 13, JOIN = 38, WING = 27, TRUNK = 46, DINO = 104;
+const GAP = 13, JOIN = 38, WING = 13, HANG = 40, DINO = 104;
 const TREE_W = 444 + WING * 2;
-const TREE_H = TREE.reduce((s, [, k]) => s + 122 * k + JOIN, 0) + TRUNK + DINO * 0.72;
+const TREE_H = TREE.reduce((s, [, k]) => s + 122 * k + JOIN, 0) + HANG + DINO * 0.72;
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -113,6 +117,8 @@ export function createShow(parts: Parts): Show {
   let home = { x: 0, y: 0, w: 0, h: 0 };
   let cam = { x: 0, y: 0, z: 1, v: [0, 0, 0] };
   let jumped = -9;
+  let boxes: HTMLCanvasElement[][] = [];
+  let packed = { at: Infinity, done: () => {} }; // when the tree started to come down
   let mail = { x: 0, y: 0, s: 1, r: 0, v: [0, 0, 0, 0] };
 
   const state = cards.map(() => ({ x: 0, y: 0, vx: 0, vy: 0, s: 1, vs: 0, w: 0, h: 0, vw: 0, vh: 0, q: 0, vq: 0, on: false, landed: false, jelly: 0, drawn: '' }));
@@ -120,6 +126,8 @@ export function createShow(parts: Parts): Show {
   /** When the last photo has landed, and when the letter comes. */
   const built = () => (order.length - 1) * EACH + 0.24;
   const POST = 5.6;
+  const OUT = -2; // when he jumps out of the box
+  const IN = 1.9; // how long after the tree starts to come down he lands in it
 
   // ── Setup ──
 
@@ -133,8 +141,10 @@ export function createShow(parts: Parts): Show {
     unit = Math.max(fit, Math.min(vw * 0.46, vh * 0.3, 240) / SIZE.p.w);
     far = fit / unit;
     size = DINO * unit;
-    const w = home.w * 0.9;
-    found = { s: w / size, x: home.x, y: home.y + w * 0.36 };
+    // Standing in the box, up to the belly in tissue paper
+    found = { s: (home.w * 0.76) / size, x: home.x, y: home.y - home.h / 2 + home.w * 0.7 };
+    const scale = (home.w * dpr) / 300;
+    if (home.w && boxes[0]?.[0].width !== Math.ceil(300 * scale)) boxes = [drawBox('back', scale), drawBox('front', scale)];
   }
 
   function layout() {
@@ -144,7 +154,7 @@ export function createShow(parts: Parts): Show {
     rows = [];
     slots = [];
     order = [];
-    let bottom = -TRUNK * unit;
+    let bottom = -HANG * unit;
     filled.reverse().forEach((row, n) => {
       const u = unit * row.k;
       const wide = row.cards.reduce((s, i) => s + SIZE[parts.shapes[i]].w * u + GAP * unit, -GAP * unit);
@@ -176,7 +186,7 @@ export function createShow(parts: Parts): Show {
     trim();
   }
 
-  /** Draws the branches behind each row, a garland along their edge, and the ornaments on it. */
+  /** Draws a garland for under each row and the ornaments on it. */
   function trim() {
     parts.trimmings.replaceChildren();
     trims = [];
@@ -185,7 +195,7 @@ export function createShow(parts: Parts): Show {
       const el = document.createElement('canvas');
       el.width = takes[0].width;
       el.height = takes[0].height;
-      el.style.cssText = `position:absolute;left:${(x - w / 2) * unit}px;top:${y * unit}px;width:${w * unit}px;height:${h * unit}px;z-index:${{ bough: 5, garland: 13, ornament: 14 }[kind]};transform-origin:50% ${kind === 'bough' ? '0' : '3px'};visibility:hidden;${kind === 'ornament' ? 'cursor:pointer' : 'pointer-events:none'}`;
+      el.style.cssText = `position:absolute;left:${(x - w / 2) * unit}px;top:${y * unit}px;width:${w * unit}px;height:${h * unit}px;z-index:${kind === 'garland' ? 13 : 14};transform-origin:50% 3px;visibility:hidden;${kind === 'ornament' ? 'cursor:pointer' : 'pointer-events:none'}`;
       const t: Trim = { el, takes, kind, x: x * unit, row, at, swing: 0, speed: 0, shown: -1 };
       if (kind === 'ornament') el.addEventListener('pointerdown', () => {
         t.speed += t.speed > 0 ? 9 : -9;
@@ -194,16 +204,13 @@ export function createShow(parts: Parts): Show {
       parts.trimmings.append(el);
       trims.push(t);
     };
-    if (rows.length) add('bough', drawTrunk(fine), 0, -TRUNK - 14, 90, TRUNK + 18, 0, -0.75);
     let hung = 0;
     rows.forEach((row, n) => {
-      const top = row.top / unit, low = row.bottom / unit, half = row.half / unit;
-      const wide = (half + WING) * 2, high = low - top + 50;
-      add('bough', drawBough(half * 2 - 8, wide, high, n, fine), 0, top - 12, wide + 8, high + 8, n, row.begins - 0.6);
-      const span = wide - 14;
+      const low = row.bottom / unit, half = row.half / unit;
+      const span = (half + WING) * 2;
       add('garland', drawGarland(n + 1, span * 1.5, fine / 1.5), 0, low - 7, span, GARLAND_HEIGHT / 1.5, n, row.done + 0.45);
       const w = 33;
-      for (const x of [-half - WING * 0.62, half + WING * 0.62, ...(n < 2 ? [half * 0.36 * (n ? -1 : 1)] : [])]) {
+      for (const x of [-half - 3, half + 3, ...(n < 2 ? [half * 0.36 * (n ? -1 : 1)] : [])]) {
         if (hung < ORNAMENT_COUNT + 1) add('ornament', drawOrnament(hung++, (w / 100) * fine * 1.25), x, low + (Math.abs(x) < half ? 14 : 5), w, w * 1.3, n, row.done + 0.75);
       }
     });
@@ -253,16 +260,20 @@ export function createShow(parts: Parts): Show {
     // Animated by hand, 15 drawings a second
     const t = calm ? now : Math.floor(now * 15) / 15;
     const top = order.length - 1;
+    if (T >= packed.at) {
+      const [x, y, k] = onScreen(found.x, found.y);
+      return { ...hop(t - packed.at, IN - 0.8, IN, perch(top), { x, y, s: found.s * k, r: 0, q: 0 }, (vh * 0.06) * k), flip: 1 };
+    }
     if (t < -0.75 || !order.length) {
-      // He's out! A look round, then a jump for joy
-      const p = hop(t, -2, -1.45, nest(), nest(), vh * 0.1);
-      return { ...p, r: p.r + (t < -2.2 ? Math.sin(t * 26) * 0.045 : 0), flip: t > -2.45 && t < -2 ? -1 : 1 };
+      // A look round, then he's out!
+      const p = hop(t, OUT, OUT + 0.7, nest(), nest(), vh * 0.17);
+      return { ...p, r: p.r + (t < OUT - 0.25 ? Math.sin(t * 26) * 0.045 : 0), flip: t > -2.65 && t < -2.2 ? -1 : 1 };
     }
     let n = 0;
     while (n < top && t >= slots[order[n + 1]].lands - 0.7) n++;
     const lands = slots[order[n]].lands + 0.24, leaves = slots[order[n]].lands - 0.42;
     const from = n ? perch(n - 1) : nest(), to = perch(n);
-    let p = hop(t, leaves, lands, from, to, (from.y - to.y > 40 * unit ? 46 : 58) * unit);
+    let p = hop(t, leaves, lands, from, to, Math.min((from.y - to.y > 40 * unit ? 46 : 58) * unit, vh * 0.12));
     if (t > lands + 0.5) p = { ...p, q: p.q + bob(t, 0.1) };
     const j = t - jumped;
     if (j < 1.4) {
@@ -285,6 +296,54 @@ export function createShow(parts: Parts): Show {
     parts.dino.style.width = `${w}px`;
     parts.dino.style.height = `${h}px`;
     parts.dino.style.transform = `translate(${d.x}px,${d.y - h * d.s * 0.5}px) rotate(${d.r}rad) translate(0,${h * d.s * 0.5}px) scale(${(d.flip * d.s) / (1 + d.q * 0.8)},${d.s * (1 + d.q)}) translate(${-w / 2}px,${-h * 0.895}px)`;
+  }
+
+  // ── His box ──
+
+  /** A place on the screen, in the world, and how much bigger things there must be to look the same. */
+  const onScreen = (x: number, y: number): [number, number, number] => [(x - vw / 2) / cam.z + cam.x, (y - vh / 2) / cam.z + cam.y, 1 / cam.z];
+
+  /** `x` and `y` are the middle of its bottom edge. */
+  function drawBoxAt(x: number, y: number, s: number, q: number, tilt = 0) {
+    parts.box.forEach((el, i) => {
+      const take = boxes[i]?.[calm ? 0 : Math.floor(Math.max(0, T + LEAD) * 5) % 3];
+      if (!take) return;
+      if (el.width !== take.width) { el.width = take.width; el.height = take.height; el.dataset.take = ''; }
+      const name = `${take.width} ${boxes[i].indexOf(take)}`;
+      if (el.dataset.take !== name) {
+        el.dataset.take = name;
+        const g = el.getContext('2d')!;
+        g.clearRect(0, 0, el.width, el.height);
+        g.drawImage(take, 0, 0);
+      }
+      el.style.visibility = 'visible';
+      el.style.width = `${home.w}px`;
+      el.style.height = `${home.h}px`;
+      el.style.transform = `translate(${x}px,${y}px) rotate(${tilt}rad) scale(${s / (1 + q * 0.8)},${s * (1 + q)}) translate(${-home.w / 2}px,${-home.h}px)`;
+    });
+  }
+
+  function moveBox() {
+    const foot = home.y + home.h / 2;
+    const p = T - packed.at;
+    if (p > IN - 0.85) {
+      // Up from below to catch him, with a bounce when it stops and another when he lands
+      const u = p - (IN - 0.85), v = p - IN;
+      const drop = (vh - foot + home.h * 1.1) * Math.exp(-u * 9) * Math.cos(u * 11);
+      const [x, y, k] = onScreen(home.x, foot + drop);
+      drawBoxAt(x, y, k, v > 0 ? -0.13 * Math.exp(-v * 6) * Math.cos(v * 20) : 0);
+    } else if (T < OUT + 1) {
+      // It gives as he pushes off, then drops away under him
+      const d = Math.max(0, T - OUT - 0.1), push = clamp((T - OUT + 0.24) / 0.24);
+      const [x, y] = onScreen(home.x, foot + 2300 * d * d);
+      drawBoxAt(x, y, 1, d ? 0 : -0.05 * Math.sin(push * Math.PI * 0.6), d * 0.35);
+    } else parts.box.forEach((el) => { el.style.visibility = 'hidden'; });
+  }
+
+  /** How far row n has fallen since the tree started to come down: the bottom goes first. */
+  function fallen(row: number, late = 0) {
+    const t = Math.max(0, T - packed.at - (row / Math.max(1, rows.length - 1)) * (IN - 0.8) - late);
+    return { t, y: (1900 * t * t - 170 * t) / cam.z };
   }
 
   // ── The camera ──
@@ -331,7 +390,7 @@ export function createShow(parts: Parts): Show {
   function look() {
     let live: number[] = [];
     const ready = state.flatMap((c, i) => (c.landed && videos[i] ? [i] : []));
-    if (!calm && focused === null) {
+    if (!calm && focused === null && stage !== 'packing') {
       if (stage === 'building') {
         live = ready.map((i) => ({ i, d: Math.hypot(slots[i].x - cam.x, slots[i].y - cam.y) })).sort((a, b) => a.d - b.d).slice(0, PLAYING).map((o) => o.i);
       } else {
@@ -363,6 +422,11 @@ export function createShow(parts: Parts): Show {
       stage = 'gallery';
       parts.onStage('gallery');
       post();
+    }
+
+    if (stage === 'packing' && T >= packed.at + IN + 0.6) {
+      packed.done();
+      packed.done = () => {};
     }
 
     const goal = view();
@@ -409,7 +473,7 @@ export function createShow(parts: Parts): Show {
       const open = focused === 'letter';
       const to = open
         ? [vw / 2 - home.x, vh * 0.46 - home.y, Math.min((vh * 0.76) / home.h, (vw * 0.88) / home.w, 1.35), -0.035]
-        : [vw / 2 - home.x, vh - 53 - home.y, 88 / home.h, 0.05];
+        : [vw / 2 - home.x, vh - 53 - home.y + (stage === 'packing' ? 200 : 0), 88 / home.h, 0.05];
       (['x', 'y', 's', 'r'] as const).forEach((key, i) => {
         mail.v[i] += ((to[i] - mail[key]) * (calm ? 900 : 70) - mail.v[i] * (calm ? 60 : 11.5)) * dt;
         mail[key] += mail.v[i] * dt;
@@ -436,14 +500,15 @@ export function createShow(parts: Parts): Show {
     aim();
     state.forEach((c, i) => {
       const slot = slots[i], el = cards[i];
-      const show = !!slot && (c.landed || T > slot.lands - 0.5);
+      const fall = fallen(slot?.row ?? 0, (i % 3) * 0.06);
+      const show = !!slot && (c.landed || T > slot.lands - 0.5) && fall.t < 1.2;
       const vis = show ? 'visible' : 'hidden';
       if (el.style.visibility !== vis) el.style.visibility = vis;
       if (!show) return;
       const start: Pose = { x: slot.x + slot.from * (vw * 0.75 + slot.w), y: slot.y - 24 * unit, s: 1, r: slot.from * 0.35, q: 0 };
       const still = focused === i ? 1 : 0;
       const p = c.landed
-        ? { x: slot.x + c.x, y: slot.y + c.y, s: c.s, r: slot.tilt * (1 - still), q: c.q }
+        ? { x: slot.x + c.x, y: slot.y + c.y + fall.y, s: c.s, r: slot.tilt * (1 - still) + fall.t * (i % 2 ? 0.5 : -0.5), q: c.q }
         : hop(T, slot.lands - 0.5, slot.lands, start, { x: slot.x, y: slot.y, s: 1, r: slot.tilt, q: 0 }, 30 * unit);
       el.style.transform = pose(p, c.w, c.h);
       const z = focused === i ? '30' : c.w > slot.w * 1.12 ? '25' : c.on && stage === 'gallery' ? '12' : '11';
@@ -465,18 +530,17 @@ export function createShow(parts: Parts): Show {
 
     for (const t of trims) {
       const age = calm ? 9 : T - t.at;
-      const vis = age > 0 ? 'visible' : 'hidden';
+      const fall = fallen(t.row, t.kind === 'garland' ? 0 : 0.08);
+      const vis = age > 0 && fall.t < 1.2 ? 'visible' : 'hidden';
       if (t.el.style.visibility !== vis) t.el.style.visibility = vis;
       if (age <= 0) continue;
       const pop = calm ? 1 : 1 - Math.exp(-age * 8) * Math.cos(age * 13);
-      if (t.kind === 'bough') {
-        t.el.style.transform = `skewX(${(t.swing * 0.05).toFixed(4)}rad) scale(${pop.toFixed(3)},${(2 - pop).toFixed(3)})`;
-      } else if (t.kind === 'garland') {
+      if (t.kind === 'garland') {
         const open = ease(clamp(age / 0.45));
         t.el.style.clipPath = open < 1 ? (t.row % 2 ? `inset(0 ${(1 - open) * 100}% 0 0)` : `inset(0 0 0 ${(1 - open) * 100}%)`) : '';
-        t.el.style.transform = `scaleY(${(1 + t.swing * 0.3).toFixed(3)})`;
+        t.el.style.transform = `translateY(${fall.y}px) rotate(${fall.t * (t.row % 2 ? 0.25 : -0.25)}rad) scaleY(${(1 + t.swing * 0.3).toFixed(3)})`;
       } else {
-        t.el.style.transform = `rotate(${t.swing.toFixed(4)}rad) scale(${pop.toFixed(3)})`;
+        t.el.style.transform = `translateY(${fall.y}px) rotate(${(t.swing + fall.t * 1.5).toFixed(4)}rad) scale(${pop.toFixed(3)})`;
       }
       const k = take % t.takes.length;
       if (t.shown !== k) {
@@ -486,6 +550,7 @@ export function createShow(parts: Parts): Show {
         g.drawImage(t.takes[k], 0, 0);
       }
     }
+    moveBox();
     drawDinoAt(dinoPose(T));
   }
 
@@ -536,6 +601,7 @@ export function createShow(parts: Parts): Show {
     T = -LEAD;
     drawn = null;
     world.style.transform = 'none';
+    drawBoxAt(home.x, home.y + home.h / 2, 1, 0);
     drawDinoAt({ x: found.x, y: found.y, s: found.s, r: 0, q: 0, flip: 1 });
   }
 
@@ -554,6 +620,7 @@ export function createShow(parts: Parts): Show {
       focused = null;
       arrived = false;
       jumped = looked = -9;
+      packed.at = Infinity;
       state.forEach((c) => Object.assign(c, { x: 0, y: 0, vx: 0, vy: 0, s: 1, vs: 0, q: 0, vq: 0, vw: 0, vh: 0, on: false, landed: calm, jelly: 0, drawn: '' }));
       T = -LEAD;
       layout();
@@ -572,6 +639,20 @@ export function createShow(parts: Parts): Show {
       }
       last = performance.now();
       raf = requestAnimationFrame(frame);
+    },
+    pack(done) {
+      if (stage !== 'gallery') return;
+      if (calm) {
+        done();
+        return;
+      }
+      stage = 'packing';
+      focused = null;
+      jumped = -9;
+      packed = { at: T, done };
+      volume();
+      parts.onFocus(null);
+      parts.onStage('packing');
     },
     stop() {
       if (stage === 'off') return;

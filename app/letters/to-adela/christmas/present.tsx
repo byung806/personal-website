@@ -25,6 +25,8 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
   const trimmings = useRef<HTMLDivElement>(null);
   const letter = useRef<HTMLElement>(null);
   const dino = useRef<HTMLButtonElement>(null);
+  const boxBack = useRef<HTMLCanvasElement>(null);
+  const boxFront = useRef<HTMLCanvasElement>(null);
   const cards = useRef<(HTMLButtonElement | null)[]>([]);
   const gift = useRef<Gift | null>(null);
   const show = useRef<Show | null>(null);
@@ -46,6 +48,7 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
       trimmings: trimmings.current!,
       letter: letter.current!,
       dino: dino.current!,
+      box: [boxBack.current!, boxFront.current!],
       cards: cards.current.filter((c): c is HTMLButtonElement => !!c),
       shapes: clips.map((c) => c.shape),
       onStage: (st) => { setStage(st); if (st === 'off') setRead(false); },
@@ -140,12 +143,16 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
             tabIndex={gallery ? 0 : -1}
             onClick={() => show.current?.jump()}
             className="absolute left-0 top-0 block"
-            style={{ visibility: 'hidden', zIndex: 13, transformOrigin: '0 0' }}
+            style={{ visibility: 'hidden', zIndex: 16, transformOrigin: '0 0' }}
           >
             <canvas aria-hidden className="block h-full w-full" />
           </button>
 
           <div ref={trimmings} aria-hidden />
+
+          {/* The box he comes in: he stands between the two */}
+          <canvas ref={boxBack} aria-hidden className="pointer-events-none absolute left-0 top-0" style={{ visibility: 'hidden', zIndex: 15, transformOrigin: '0 0' }} />
+          <canvas ref={boxFront} aria-hidden className="pointer-events-none absolute left-0 top-0" style={{ visibility: 'hidden', zIndex: 17, transformOrigin: '0 0' }} />
 
           {/* Fades everything behind the one she picked */}
           <button
@@ -204,7 +211,7 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
             <p className="absolute bottom-7 left-[calc(50%-46px)] m-0 -translate-x-full whitespace-nowrap text-[22px] font-bold leading-none">tap any of them</p>
             <button
               type="button"
-              onClick={() => { show.current?.stop(); gift.current?.reset(); }}
+              onClick={() => show.current?.pack(() => gift.current?.close(() => show.current?.stop()))}
               className="absolute bottom-4 left-[calc(50%+46px)] min-h-11 whitespace-nowrap text-[20px] font-medium"
             >
               wrap it back up
