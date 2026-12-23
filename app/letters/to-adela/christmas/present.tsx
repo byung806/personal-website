@@ -15,14 +15,16 @@ const HINT: Record<Phase, string> = {
   open: '',
 };
 
-/** Long enough to read the message before the lights go out. */
+/** Long enough to read the message before the photos start to pile up. */
 const READING = 5200;
 
 export default function Present({ photo, clips }: { photo: string; clips: Clip[] }) {
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const sky = useRef<HTMLCanvasElement>(null);
-  const lights = useRef<HTMLCanvasElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const tower = useRef<HTMLDivElement>(null);
+  const trimmings = useRef<HTMLDivElement>(null);
+  const hint = useRef<HTMLParagraphElement>(null);
   const figure = useRef<HTMLElement>(null);
   const dino = useRef<HTMLButtonElement>(null);
   const cards = useRef<(HTMLButtonElement | null)[]>([]);
@@ -34,19 +36,20 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
   const [focus, setFocus] = useState<Focus>(null);
   const [muted, setMuted] = useState(false);
   const [ready, setReady] = useState(false);
-  const [box, setBox] = useState({ x: 0, y: 0, w: 0, h: 0 });
+  const [box, setBox] = useState({ x: 0, y: 0, w: 0, h: 0, screen: 0 });
 
   useEffect(() => {
     const el = canvas.current!;
     const g = createGift(el, { font: caveat.style.fontFamily, onPhase: setPhase, onReady: () => setReady(true) });
     const s = createShow({
-      sky: sky.current!,
-      lights: lights.current!,
+      scroller: scroller.current!,
+      tower: tower.current!,
+      trimmings: trimmings.current!,
+      hint: hint.current!,
       figure: figure.current!,
       dino: dino.current!,
       cards: cards.current.filter((c): c is HTMLButtonElement => !!c),
       shapes: clips.map((c) => c.shape),
-      font: caveat.style.fontFamily,
       onStage: setStage,
       onFocus: setFocus,
     });
@@ -54,7 +57,7 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
     show.current = s;
     let frame = 0;
     const fit = () => {
-      setBox(giftRect(el.clientWidth, el.clientHeight));
+      setBox({ ...giftRect(el.clientWidth, el.clientHeight), screen: el.clientHeight });
       g.resize();
       // After React has moved the print
       cancelAnimationFrame(frame);
@@ -94,7 +97,7 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
   };
 
   const open = phase === 'open';
-  const night = stage !== 'off';
+  const started = stage !== 'off';
   const gallery = stage === 'gallery';
 
   return (
@@ -105,75 +108,93 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
       className={`${caveat.className} fixed inset-0 z-40 overflow-hidden bg-white select-none text-[#5b3526]`}
     >
       <div className="transition-opacity duration-500" style={{ opacity: ready ? 1 : 0 }}>
-        {/* Tap the sky to scatter the lights */}
-        <canvas ref={sky} aria-hidden onPointerDown={(e) => show.current?.poke(e.clientX, e.clientY)} className="absolute inset-0 h-full w-full" />
+        {/* The floor is one screen high, and the photos pile up above it */}
+        <div ref={scroller} className="absolute inset-0 overflow-x-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ overflowY: 'hidden' }}>
+          <div ref={tower} className="relative" style={{ height: '100%' }}>
+            <div className="absolute inset-x-0 bottom-0" style={{ height: box.screen }}>
+              {/* The print sits under the paper the whole time, and ends up under the pile */}
+              <figure
+                ref={figure}
+                aria-hidden={!open}
+                onClick={() => show.current?.focus('print')}
+                className="absolute m-0 bg-[#fffdf9] transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                style={{
+                  left: box.x,
+                  top: box.y,
+                  width: box.w,
+                  height: box.h,
+                  padding: box.w * 0.05,
+                  cursor: gallery ? 'pointer' : undefined,
+                  transform: open ? 'rotate(-2deg) scale(1.03)' : 'none',
+                  boxShadow: open
+                    ? '0 2px 4px rgba(80,40,25,0.12), 0 30px 60px -12px rgba(80,40,25,0.38)'
+                    : '0 2px 3px rgba(80,40,25,0.18), 0 16px 30px -10px rgba(80,40,25,0.36)',
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo} alt="Adela and Bryan in front of a Christmas tree" draggable={false} className="block w-full object-cover" style={{ height: box.w * 0.98, objectPosition: '50% 0%' }} />
+                <figcaption className="text-center leading-none" style={{ paddingTop: box.w * 0.032 }}>
+                  <Written show={open} delay={0.5} duration={1.5} size={box.w * 0.105} bold>merry christmas adela!</Written>
+                  <Written show={open} delay={2.1} duration={0.7} size={box.w * 0.075}>love, bryan</Written>
+                </figcaption>
+              </figure>
 
-        {/* The print sits under the paper the whole time, and ends up on top of the tree */}
-        <figure
-          ref={figure}
-          aria-hidden={!open}
-          onClick={() => show.current?.focus('print')}
-          className="absolute m-0 bg-[#fffdf9] transition-[transform,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-          style={{
-            left: box.x,
-            top: box.y,
-            width: box.w,
-            height: box.h,
-            padding: box.w * 0.05,
-            cursor: gallery ? 'pointer' : undefined,
-            transform: open ? 'rotate(-2deg) scale(1.03)' : 'none',
-            boxShadow: open
-              ? '0 2px 4px rgba(80,40,25,0.12), 0 30px 60px -12px rgba(80,40,25,0.38)'
-              : '0 2px 3px rgba(80,40,25,0.18), 0 16px 30px -10px rgba(80,40,25,0.36)',
-          }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="Adela and Bryan in front of a Christmas tree" draggable={false} className="block w-full object-cover" style={{ height: box.w * 0.98, objectPosition: '50% 0%' }} />
-          <figcaption className="text-center leading-none" style={{ paddingTop: box.w * 0.032 }}>
-            <Written show={open} delay={0.5} duration={1.5} size={box.w * 0.105} bold>merry christmas adela!</Written>
-            <Written show={open} delay={2.1} duration={0.7} size={box.w * 0.075}>love, bryan</Written>
-          </figcaption>
-        </figure>
+              {clips.map((clip, i) => (
+                <button
+                  key={clip.image}
+                  ref={(el) => { cards.current[i] = el; }}
+                  type="button"
+                  tabIndex={gallery ? 0 : -1}
+                  aria-label={`${clip.video ? 'video' : 'photo'} ${i + 1}${focus === i ? ', close' : ''}`}
+                  onClick={() => show.current?.focus(i)}
+                  className="absolute left-0 top-0 block outline-offset-8"
+                  style={{ visibility: 'hidden' }}
+                >
+                  <canvas aria-hidden className="absolute" style={{ left: -26, top: -26 }} />
+                  {/* The still sits behind the video, which Safari can leave blank for a moment */}
+                  <span data-view className="relative block overflow-hidden bg-[#f3ebdf] bg-cover bg-center" style={{ backgroundImage: `url("${clip.image}")` }}>
+                    {clip.video ? (
+                      <video src={phase === 'tied' ? undefined : clip.video} poster={clip.image} muted loop playsInline preload="metadata" className="h-full w-full object-cover" />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={clip.image} alt="" draggable={false} className="h-full w-full object-cover" />
+                    )}
+                  </span>
+                </button>
+              ))}
+
+              <button
+                ref={dino}
+                type="button"
+                aria-label="make the dinosaur jump"
+                tabIndex={gallery ? 0 : -1}
+                onClick={() => show.current?.jump()}
+                className="absolute left-0 top-0 block"
+                style={{ visibility: 'hidden', zIndex: 13, transformOrigin: '0 0' }}
+              >
+                <canvas aria-hidden className="block h-full w-full" />
+              </button>
+
+              <div ref={trimmings} aria-hidden />
+
+              <p ref={hint} className="absolute inset-x-0 m-0 text-center text-[24px] font-bold leading-none transition-opacity duration-500" style={{ opacity: gallery ? 1 : 0 }}>
+                scroll down &amp; tap any of them
+              </p>
+              {gallery && (
+                <button
+                  type="button"
+                  onClick={() => { show.current?.stop(); gift.current?.reset(); }}
+                  className="hint absolute left-1/2 min-h-11 -translate-x-1/2 whitespace-nowrap px-5 text-[22px] font-medium"
+                  style={{ top: box.y + box.h + 34 }}
+                >
+                  wrap it back up
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
 
         <canvas ref={canvas} aria-hidden className="absolute inset-0 h-full w-full" style={{ touchAction: 'none', pointerEvents: open ? 'none' : 'auto' }} />
-        <canvas ref={lights} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
-
-        {clips.map((clip, i) => (
-          <button
-            key={clip.image}
-            ref={(el) => { cards.current[i] = el; }}
-            type="button"
-            tabIndex={gallery ? 0 : -1}
-            aria-label={`${clip.video ? 'video' : 'photo'} ${i + 1}${focus === i ? ', close' : ''}`}
-            onClick={() => show.current?.focus(i)}
-            className="absolute left-0 top-0 block outline-offset-8"
-            style={{ visibility: 'hidden' }}
-          >
-            <canvas aria-hidden className="absolute" style={{ left: -26, top: -26 }} />
-            {/* The still sits behind the video, which Safari can leave blank for a moment */}
-            <span data-view className="relative block overflow-hidden bg-[#17171a] bg-cover bg-center" style={{ backgroundImage: `url("${clip.image}")` }}>
-              {clip.video ? (
-                <video src={phase === 'tied' ? undefined : clip.video} poster={clip.image} muted loop playsInline preload="metadata" className="h-full w-full object-cover" />
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={clip.image} alt="" draggable={false} className="h-full w-full object-cover" />
-              )}
-              <span data-shade className="absolute inset-0 bg-[#08090b] transition-opacity duration-500" />
-            </span>
-          </button>
-        ))}
-
-        <button
-          ref={dino}
-          type="button"
-          aria-label="make the dinosaur jump"
-          tabIndex={gallery ? 0 : -1}
-          onClick={() => show.current?.jump()}
-          className="absolute left-0 top-0 block"
-          style={{ visibility: 'hidden', zIndex: 13, transformOrigin: '0 0' }}
-        >
-          <canvas aria-hidden className="block h-full w-full" />
-        </button>
 
         {/* Dims everything behind the one she picked */}
         <button
@@ -181,8 +202,8 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
           aria-label="close"
           tabIndex={-1}
           onClick={() => show.current?.focus(null)}
-          className="absolute inset-0 bg-black transition-opacity duration-300"
-          style={{ zIndex: 20, opacity: focus === null ? 0 : 0.72, pointerEvents: focus === null ? 'none' : 'auto' }}
+          className="absolute inset-0 bg-white transition-opacity duration-300"
+          style={{ zIndex: 20, opacity: focus === null ? 0 : 0.88, pointerEvents: focus === null ? 'none' : 'auto' }}
         />
 
         {!open && (
@@ -197,29 +218,16 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
           </button>
         )}
 
-        {night && (
+        {started && (
           <button
             type="button"
             aria-label={muted ? 'turn the music on' : 'turn the music off'}
             onClick={() => { setMuted(!muted); show.current?.mute(!muted); }}
-            className="hint absolute right-2 top-2 flex h-11 w-11 items-center justify-center text-white/70 transition-colors hover:text-white"
+            className="hint absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-[#fffdf9]/85 text-[#5b3526]"
             style={{ zIndex: 15 }}
           >
             {muted ? <VolumeX size={20} strokeWidth={1.75} /> : <Volume2 size={20} strokeWidth={1.75} />}
           </button>
-        )}
-
-        {gallery && (
-            <div className="hint absolute bottom-3 flex -translate-x-1/2 flex-col items-center text-[#f3e6d2]" style={{ zIndex: 14, left: 'calc(50% - min(17vw, 110px))' }}>
-              <span className="whitespace-nowrap text-[22px] font-bold leading-none">tap any of them</span>
-              <button
-                type="button"
-                onClick={() => { show.current?.stop(); gift.current?.reset(); }}
-                className="min-h-8 whitespace-nowrap px-3 text-[17px] font-medium underline decoration-1 underline-offset-4"
-              >
-                wrap it back up
-              </button>
-            </div>
         )}
       </div>
       <style>{`

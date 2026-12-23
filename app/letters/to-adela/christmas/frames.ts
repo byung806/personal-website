@@ -1,25 +1,19 @@
-/** The coloured paper the clips are stuck on, cut out by hand. */
+/** The paper the clips are stuck on: prints like the one in the present, and offcuts of its wrapping, cut out by hand. */
 
 const PAPERS = [
-  { fill: '#c9343c', edge: 'scallop' },
-  { fill: '#f6efe2', edge: 'cut' },
-  { fill: '#2f6b45', edge: 'zigzag' },
-  { fill: '#efa9b4', edge: 'cut' },
-  { fill: '#f6efe2', edge: 'scallop' },
-  { fill: '#a9d98a', edge: 'cut' },
-  { fill: '#7b4b36', edge: 'zigzag' },
+  { fill: '#fffdf9', edge: 'cut' },
+  { fill: '#f3b6c0', edge: 'scallop' },
+  { fill: '#fffdf9', edge: 'cut' },
+  { fill: '#f3b6c0', edge: 'cut' },
+  { fill: '#8f5d47', edge: 'zigzag' },
 ] as const;
 
 export const FRAME_PAD = 26;
 
-/**
- * Draws one border. `jelly` (0..1) is how much it is shaking, `time` changes the cut a few times a second as if it had been
- * redrawn, and `lit` (0..1) is how much light falls on it.
- */
-export function drawFrame(g: CanvasRenderingContext2D, w: number, h: number, kind: number, unit: number, jelly: number, time: number, lit: number) {
+/** Draws one border. `jelly` (0..1) is how much it is shaking at `time`, and each `take` is cut slightly differently. */
+export function drawFrame(g: CanvasRenderingContext2D, w: number, h: number, kind: number, unit: number, jelly: number, take: number, time: number) {
   const { fill, edge } = PAPERS[kind % PAPERS.length];
-  const take = Math.floor(time * 5) % 3;
-  const wide = 7.5 * unit;
+  const wide = 9 * unit;
   // Each corner is a little off, the way scissors leave it
   const off = (i: number) => Math.sin(kind * 12.9 + i * 7.3) * 2.2 * unit;
   const corners = [[-wide + off(0), -wide + off(1)], [w + wide + off(2), -wide + off(3)], [w + wide + off(4), h + wide + off(5)], [-wide + off(6), h + wide + off(7)]];
@@ -44,13 +38,28 @@ export function drawFrame(g: CanvasRenderingContext2D, w: number, h: number, kin
   });
   g.closePath();
   g.fillStyle = fill;
-  g.shadowColor = lit > 0.05 ? `rgba(255,190,110,${0.5 * lit})` : 'rgba(0,0,0,0.6)';
-  g.shadowBlur = lit > 0.05 ? 26 : 12;
-  g.shadowOffsetY = lit > 0.05 ? 0 : 4;
+  g.shadowColor = 'rgba(80,40,25,0.32)';
+  g.shadowBlur = 14;
+  g.shadowOffsetY = 5;
   g.fill();
   g.shadowColor = 'transparent';
-  // Out of the light when its clip is resting
-  g.fillStyle = `rgba(8,9,11,${0.4 * (1 - lit)})`;
-  g.fill();
+  if (fill === '#f3b6c0') {
+    // The snowflakes on the wrapping paper
+    g.strokeStyle = '#fff6f1';
+    g.lineWidth = 1.3 * unit;
+    g.lineCap = 'round';
+    g.beginPath();
+    const flake = (x: number, y: number, turn: number) => {
+      for (let a = 0; a < 3; a++) {
+        const dx = Math.cos(turn + a * 1.047) * 3.2 * unit, dy = Math.sin(turn + a * 1.047) * 3.2 * unit;
+        g.moveTo(x - dx, y - dy);
+        g.lineTo(x + dx, y + dy);
+      }
+    };
+    const across = Math.round(w / (30 * unit)), down = Math.round(h / (30 * unit));
+    for (let i = 0; i <= across; i++) for (const y of [-5 * unit, h + 5 * unit]) flake((i / across) * w, y, i);
+    for (let i = 1; i < down; i++) for (const x of [-5 * unit, w + 5 * unit]) flake(x, (i / down) * h, i + 0.5);
+    g.stroke();
+  }
   g.restore();
 }

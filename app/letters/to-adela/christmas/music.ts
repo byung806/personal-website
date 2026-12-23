@@ -1,4 +1,4 @@
-/** "We Wish You a Merry Christmas" (traditional) for a music box, played live so the lights know every note. */
+/** "We Wish You a Merry Christmas" (traditional) for a music box, played live so the pile lands on the beat. */
 
 export const BEAT = 0.4;
 export const BAR = BEAT * 3;
@@ -102,8 +102,6 @@ export function createMusic(ctx: AudioContext) {
       if (second) bell(n.midi + 12, at, 0.07, 0.35);
     } };
   });
-  // The chocolates light up one by one
-  for (let i = 0; i < 19; i++) score.push({ t: -2.1 + i * 0.075, play: (at) => bell([62, 64, 67, 69, 71][i % 5] + 12 * Math.floor(i / 5), at, 0.05, i / 9 - 1) });
   for (let bar = 0; bar < SONG_BARS; bar++) {
     const part = Math.floor(bar / 8);
     const chord = (part % 3 === 1 ? CHORUS_CHORDS : VERSE_CHORDS)[bar % 8];
