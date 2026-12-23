@@ -106,6 +106,9 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
   const [opening, setOpening] = useState<Opening | null>(null);
   const [pops, setPops] = useState<number[]>(() => NAMES.map(() => 0));
   const reduce = useReducedMotion();
+  // Arriving straight at an experiment: the globes wait until you leave it, so they don't slow it down
+  const [shelf, setShelf] = useState(routeIndex < 0);
+  useEffect(() => { if (routeIndex < 0 || opening?.phase === 'closing') setShelf(true); }, [routeIndex, opening?.phase]);
   useEffect(() => { if (reduce) setLook('tiles'); }, [reduce]);
 
   const goTo = useCallback((index: number, initial = false) => {
@@ -224,7 +227,7 @@ export default function PlayShelf({ children }: { children: ReactNode }) {
         </svg>
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_55%,rgba(255,255,255,0.22),transparent_75%)]" />
 
-        {look !== 'tiles' && (
+        {shelf && look !== 'tiles' && (
           <GlobeShelf
             names={NAMES}
             active={active}

@@ -189,6 +189,7 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
   let depth = 0, inside = false; // the dive, 0..1
   const pointer = new THREE.Vector2(), look = new THREE.Vector2();
   let hovered = -1;
+  let busy = true; // something is moving faster than the idle sway
   const tint = new THREE.Color(globes[start].world.room);
 
   const spot = (i: number) => {
@@ -206,9 +207,11 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
     const next = Math.max(0, Math.min(globes.length - 1, index));
     if (next === shown) return;
     shown = next;
+    busy = true;
     onShow(next);
   };
   const shake = () => {
+    busy = true;
     const g = globes[shown];
     g.speed.set(7, 5, 0);
     g.tiltSpeed.set(1.5, -6);
@@ -224,6 +227,7 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
 
   const down = (e: PointerEvent) => {
     if (grab || inside || e.button) return;
+    busy = true;
     const [x, y] = local(e), on = under(x, y);
     grab = { id: e.pointerId, x, y, time: e.timeStamp, on, from: at, moved: 0, travel: 0, vx: 0, lastX: x, lastT: e.timeStamp };
     held.copy(globes[shown].offset);
@@ -233,6 +237,7 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
   };
   const move = (e: PointerEvent) => {
     const [x, y] = local(e);
+    busy = true;
     if (e.pointerType === 'mouse') pointer.set((x / W) * 2 - 1, (y / H) * 2 - 1);
     if (!grab) { hovered = e.pointerType === 'mouse' ? under(x, y) : -1; cursor(hovered); return; }
     if (e.pointerId !== grab.id) return;
@@ -270,7 +275,7 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
     cursor(-1);
   };
   const cursor = (on: number) => { canvas.style.cursor = grab ? 'grabbing' : on < 0 ? '' : on === shown ? 'grab' : 'pointer'; };
-  const leave = () => { if (!grab) { hovered = -1; pointer.set(0, 0); } };
+  const leave = () => { busy = true; if (!grab) { hovered = -1; pointer.set(0, 0); } };
   let wheeled = 0, wheelAt = 0;
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -292,27 +297,34 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
 
   const spring = (value: number, speed: number, to: number, k: number, c: number, dt: number) => speed + ((to - value) * k - speed * c) * dt;
   const push = new THREE.Vector3(), now3 = new THREE.Vector3(), axis = new THREE.Vector3(0, 1, 0);
-  let last = 0, counted = 0, slow = 0, age = 0, odd = false;
+  let last = 0, ticked = 0, counted = 0, slow = 0, slowish = 0, age = 0, odd = false;
 
   const draw = (time: number) => {
     frame = requestAnimationFrame(draw);
-    if (asleep || document.hidden) { last = 0; return; }
-    const gap = last ? time - last : 16;
-    last = time;
-    const now = time / 1000;
-    age += gap;
-    if (gap < 250 && age > 1500) { // too slow for this machine: fewer pixels, then give up
+    if (asleep || document.hidden) { last = ticked = 0; return; }
+    const tick = ticked ? time - ticked : 16;
+    ticked = time;
+    age += tick;
+    if (tick < 250 && age > 1500) { // too slow for this machine: fewer pixels, then give up
       counted++;
-      if (gap > 42) slow++; // a steady 30 fps (Safari in Low Power Mode) is fine
+      if (tick > 42) slow++; // a steady 30 fps (Safari in Low Power Mode) is fine
+      if (busy && tick > 24) slowish++;
       if (counted === 90) {
+        if (slowish > 60 && quality === 1) { quality = 0.8; measure(); }
         if (slow > 45) {
           if (quality < 0.55) return onSlow();
           quality *= 0.75;
           measure();
         }
-        counted = slow = 0;
+        counted = slow = slowish = 0;
       }
     }
+
+    // Every frame while it's in your hand or sliding, 60 a second while things settle, 30 for the idle sway
+    if (last && time - last < (grab || Math.abs(shown - at) > 0.002 ? 0 : busy ? 13 : 30)) return;
+    const gap = last ? time - last : 16;
+    last = time;
+    const now = time / 1000;
 
     const total = Math.min(0.05, Math.max(0, gap / 1000)), steps = Math.ceil(total / 0.009) || 1, dt = total / steps;
     for (let n = 0; n < steps; n++) {
@@ -333,33 +345,43 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
     depth += ((inside ? 1 : 0) - depth) * ease(inside ? 4.2 : 5.5);
     look.lerp(pointer, ease(5));
 
+    busy = !!grab || Math.abs(shown - at) > 0.002 || Math.abs(atSpeed) > 0.01 || Math.abs((inside ? 1 : 0) - depth) > 0.002 || look.distanceTo(pointer) > 0.005;
+    const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
     globes.forEach((g, i) => {
       const d = i - at, away = Math.min(1, Math.abs(d));
-      g.group.visible = g.under.visible = g.cast.visible = g.light.visible = g.glass.visible = Math.abs(d) < 2.6;
-      if (!g.group.visible) { g.fresh = true; return; }
+      const x = d * GAP + g.offset.x - Math.sign(d) * Math.max(0, Math.abs(d) - 1) * 0.2, z = -1.25 * away * away;
+      const near = Math.abs(d) < 2.6;
+      g.under.visible = g.cast.visible = g.light.visible = near;
+      // a ball past the edge of the screen isn't drawn, shadowed or simulated (its soft shadow may still reach in)
+      g.group.visible = g.glass.visible = near && Math.abs(x) - 1.4 < slope * (camera.position.z - z);
       const lively = i === shown && (hovered === i || (grab?.on === shown && grab.on === i)) ? 1 : 0;
       g.lively += (lively - g.lively) * ease(6);
       g.scale = 1 - 0.2 * away - 0.02 * g.squash * (i === shown ? 1 : 0);
       const floor = TABLE * (1 - g.scale); // still standing on the table when it's smaller
-      g.group.position.set(d * GAP + g.offset.x - Math.sign(d) * Math.max(0, Math.abs(d) - 1) * 0.2, floor + g.offset.y, -1.25 * away * away);
+      g.group.position.set(x, floor + g.offset.y, z);
       g.group.scale.setScalar(g.scale);
       g.group.rotation.set(-g.tilt.x, 0, g.tilt.y);
       g.inside.rotation.y = Math.sin(now * 0.22 + i) * 0.32 + look.x * 0.28 * (1 - away) - d * 0.55;
 
-      // the water feels every change of speed: a shake, a bump on the table, or the shelf sliding past
-      now3.copy(g.group.position);
-      if (total > 0) {
-        push.copy(now3).sub(g.last).divideScalar(total);
-        if (!g.fresh) {
-          const change = push.clone().sub(g.lastSpeed);
-          g.snow.stir(change.multiplyScalar(0.55).applyAxisAngle(axis, -g.inside.rotation.y));
-        } else push.set(0, 0, 0);
-        g.lastSpeed.copy(push);
-        g.fresh = false;
+      if (!g.group.visible) {
+        g.fresh = true;
+      } else {
+        // the water feels every change of speed: a shake, a bump on the table, or the shelf sliding past
+        now3.copy(g.group.position);
+        if (total > 0) {
+          push.copy(now3).sub(g.last).divideScalar(total);
+          if (!g.fresh) {
+            const change = push.clone().sub(g.lastSpeed);
+            g.snow.stir(change.multiplyScalar(0.55).applyAxisAngle(axis, -g.inside.rotation.y));
+          } else push.set(0, 0, 0);
+          g.lastSpeed.copy(push);
+          g.fresh = false;
+        }
+        g.last.copy(now3);
+        g.snow.step(total, now);
+        g.world.animate?.(now + i * 3, g.lively);
+        busy ||= g.snow.stirred || g.speed.lengthSq() + g.tiltSpeed.lengthSq() > 1e-4 || Math.abs(g.lively - lively) > 0.01;
       }
-      g.last.copy(now3);
-      g.snow.step(total, now);
-      g.world.animate?.(now + i * 3, g.lively);
 
       const lift = Math.max(0, g.offset.y);
       g.under.position.set(g.group.position.x + lift * 0.3, TABLE + 0.002, g.group.position.z);
@@ -405,17 +427,51 @@ export async function startGlobes(canvas: HTMLCanvasElement, { start, onShow, on
   document.addEventListener('visibilitychange', wake);
   camera.position.set(0, 0, distance);
   camera.updateMatrixWorld();
-  await renderer.compileAsync(scene, camera);
+  // Shaders depend on where they draw to and on how many lights are on (Pomodoro has its own), so each set is made
+  // for what it will really meet. Otherwise the first frame, or the first slide, stops to make them again.
+  const lit = globes.find((g) => g.world.lamp)!;
+  const compile = (lamp: boolean) => {
+    lit.group.visible = lamp;
+    renderer.setRenderTarget(target);
+    const done = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    return done;
+  };
+  const lamp = globes.indexOf(lit) - start < 2;
+  await Promise.all([compile(lamp), renderer.compileAsync(front, camera), renderer.compileAsync(screen, camera)]);
+
+  /** Once the page is up and nobody is touching it, readies the worlds off screen, one at a time, so sliding to them never waits. */
+  const prepare = async () => {
+    const quiet = async () => { do await new Promise((next) => setTimeout(next, 250)); while (!disposed && (busy || grab || asleep || inside || document.hidden)); return !disposed; };
+    if (!(await quiet())) return;
+    await compile(!lamp);
+    const speck = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    for (const g of [...globes].sort((a, b) => Math.abs(globes.indexOf(a) - start) - Math.abs(globes.indexOf(b) - start))) {
+      if (!(await quiet())) break;
+      if (g.group.visible) continue;
+      const seen = globes.map((o) => o.group.visible);
+      globes.forEach((o) => { o.group.visible = o === g; });
+      g.group.position.set(0, 0, 0);
+      renderer.shadowMap.needsUpdate = true;
+      renderer.setRenderTarget(speck);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      globes.forEach((o, i) => { o.group.visible = seen[i]; }); // the next frame puts everything back in place
+      odd = false;
+    }
+    speck.dispose();
+  };
   if (!disposed) {
     draw(performance.now());
     onReady();
+    prepare();
     globes[start].snow.stir(new THREE.Vector3(5, 0, 2)); // arrives mid-flurry
   }
 
   return {
-    show: (i) => { shown = i; },
-    dive: (into) => { inside = into; if (into) { hovered = -1; canvas.style.cursor = ''; } else globes[shown].snow.stir(new THREE.Vector3(4, 0, 2)); },
-    sleep: (value) => { asleep = value; last = 0; },
+    show: (i) => { shown = i; busy = true; },
+    dive: (into) => { inside = into; busy = true; if (into) { hovered = -1; canvas.style.cursor = ''; } else globes[shown].snow.stir(new THREE.Vector3(4, 0, 2)); },
+    sleep: (value) => { asleep = value; last = ticked = 0; busy = true; },
     shake,
     stop: () => {
       disposed = true;

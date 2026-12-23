@@ -12,6 +12,8 @@ export type World = {
   sky: [top: string, bottom: string, opacity: number];
   flakes: Flakes;
   scene: THREE.Group;
+  /** Has a light of its own. */
+  lamp?: boolean;
   animate?: (now: number, lively: number) => void;
 };
 
@@ -471,7 +473,7 @@ function pomodoro(): World {
     return s;
   }));
   return {
-    name: 'Pomodoro', room: '#8a2a2c', base: '#1f1416', sky: ['#1c0508', '#5c1518', 0.95], scene: fit(scene, 0.9),
+    name: 'Pomodoro', lamp: true, room: '#8a2a2c', base: '#1f1416', sky: ['#1c0508', '#5c1518', 0.95], scene: fit(scene, 0.9),
     flakes: { geometry: new THREE.IcosahedronGeometry(1, 0), colors: ['#ffc873', '#ff8a5c', '#ffe9c4'], count: 150, size: 0.009, sink: 0.12, glow: true },
     animate: (now, lively) => {
       both.forEach((g, i) => { g.position.y = floor + lively * 0.07 * Math.abs(Math.sin(now * 5 + i * 0.9)); });

@@ -16,6 +16,8 @@ export class Snow {
   private speed: Float32Array;
   private spin: Float32Array; // angle x, angle y, own rate, own size
   private energy = 0;
+  /** Something is still floating. Once everything has landed, `step` costs nothing until the next stir. */
+  private moving = true;
   private swirl = new THREE.Vector3();
 
   constructor(private flakes: Flakes) {
@@ -41,6 +43,9 @@ export class Snow {
     this.step(0, 0);
   }
 
+  /** Flakes are being thrown about, not just sinking. */
+  get stirred() { return this.energy > 0.12; }
+
   /** The globe was moved: `push` is its change of speed, in the globe's own frame. */
   stir(push: THREE.Vector3) {
     const force = push.length();
@@ -54,12 +59,15 @@ export class Snow {
   step(dt: number, now: number) {
     const { at, speed, spin, swirl, flakes } = this;
     const energy = this.energy;
+    if (dt && !this.moving && energy < 0.12) { this.calm(dt); return; }
+    this.moving = false;
     const k = Math.min(1, dt * 3.2);
     for (let i = 0, j = 0; i < flakes.count; i++, j += 3) {
       let x = at[j], y = at[j + 1], z = at[j + 2];
       const floor = groundAt(x, z) + 0.004;
       const resting = y <= floor + 0.001;
       if (dt && !(resting && energy < 0.12)) {
+        this.moving = true;
         const w = spin[i * 4 + 2];
         // the water turns as a whole, with smaller eddies on top; heavy flakes always sink a little
         const fx = swirl.y * z - swirl.z * y + Math.sin(y * 5 + now * 1.3 + w * 9) * energy * 0.55;
@@ -85,7 +93,11 @@ export class Snow {
       this.mesh.setMatrixAt(i, m);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+    this.calm(dt);
+  }
+
+  private calm(dt: number) {
     this.energy *= Math.exp(-dt * 0.62);
-    swirl.multiplyScalar(Math.exp(-dt * 0.8));
+    this.swirl.multiplyScalar(Math.exp(-dt * 0.8));
   }
 }
