@@ -150,7 +150,8 @@ export default function Present({ photo, clips }: { photo: string; clips: Clip[]
             style={{ visibility: 'hidden' }}
           >
             <canvas aria-hidden className="absolute" style={{ left: -26, top: -26 }} />
-            <span data-view className="relative block overflow-hidden bg-[#2a2140]">
+            {/* The still sits behind the video, which Safari can leave blank for a moment */}
+            <span data-view className="relative block overflow-hidden bg-[#2a2140] bg-cover bg-center" style={{ backgroundImage: `url("${clip.image}")` }}>
               {clip.video ? (
                 <video src={phase === 'tied' ? undefined : clip.video} poster={clip.image} muted loop playsInline preload="metadata" className="h-full w-full object-cover" />
               ) : (
