@@ -46,7 +46,7 @@ function mark(g: G, points: P[], color: string, width: number, take: number, sha
 }
 
 /** A shape in marker, coloured in with one long zigzag that doesn't quite reach everywhere. */
-function shape(g: G, points: P[], color: string | null, take: number, { sharp = false, solid = false, line = 3.2, gap = 5.2 } = {}) {
+function shape(g: G, points: P[], color: string | null, take: number, { sharp = false, solid = false, line = 3.2, gap = 5.2, crayon = gap * 0.78 } = {}) {
   const path = trace(points, take, true, sharp);
   g.lineCap = g.lineJoin = 'round';
   g.fillStyle = solid && color ? color : CREAM;
@@ -58,7 +58,7 @@ function shape(g: G, points: P[], color: string | null, take: number, { sharp = 
     g.save();
     g.clip(path);
     g.strokeStyle = color;
-    g.lineWidth = gap * 0.78;
+    g.lineWidth = crayon;
     g.beginPath();
     let up = false;
     for (let x = x0 - high * 0.6; x < x1 + 6; x += gap * 0.5) {
@@ -151,8 +151,8 @@ const ORNAMENTS: ((g: G, t: number) => void)[] = [
 export const ORNAMENT_COUNT = ORNAMENTS.length;
 const TAKES = [0, 1, 2];
 
-function sheet(w: number, h: number, scale: number, draw: (g: G, take: number) => void) {
-  return TAKES.map((take) => {
+function sheet(w: number, h: number, scale: number, draw: (g: G, take: number) => void, takes = TAKES.length) {
+  return TAKES.slice(0, takes).map((take) => {
     const c = document.createElement('canvas');
     c.width = Math.ceil(w * scale);
     c.height = Math.ceil(h * scale);
@@ -244,6 +244,28 @@ export function drawGarland(kind: number, w: number, scale: number) {
       }
     }
   });
+}
+
+/** One layer of branches, `top` wide at the top and `w` at the bottom, where it ends in a row of drooping tips. */
+export function drawBough(top: number, w: number, h: number, kind: number, scale: number) {
+  return sheet(w + 8, h + 8, scale, (g, take) => {
+    const tips = Math.round(w / 34), x0 = (w - top) / 2 + 4;
+    const points: P[] = [[x0, 6], [x0 + top * 0.3, 3], [x0 + top * 0.7, 5], [x0 + top, 4]];
+    // Down the right side, sweeping out, then back along the tips
+    for (const u of [0.35, 0.7]) points.push([mix(x0 + top, w, u ** 1.6), mix(6, h - 18, u)]);
+    for (let i = 0; i < tips; i++) {
+      const x = w + 2 - (i * w) / tips, step = w / tips;
+      points.push([x, h - 15 + Math.sin(i * 2.1 + kind) * 2], [x - step * 0.4, h + 3], [x - step * 0.62, h + 2], [x - step, h - 15]);
+    }
+    for (const u of [0.7, 0.35]) points.push([mix(x0, 6, u ** 1.6), mix(6, h - 18, u)]);
+    shape(g, points, '#86bf72', take, { gap: 12.5, crayon: 4.1, line: 2.6 });
+  }, 1);
+}
+
+export function drawTrunk(scale: number) {
+  return sheet(90, 64, scale, (g, take) => {
+    shape(g, [[30, 4], [60, 4], [62, 40], [70, 59], [52, 56], [45, 60], [37, 56], [20, 59], [28, 40]], BROWN, take, { line: 2.6 });
+  }, 1);
 }
 
 /**

@@ -8,17 +8,15 @@ const PAPERS = [
   { fill: '#8f5d47', edge: 'zigzag' },
 ] as const;
 
-export const FRAME_PAD = 26;
-
-/** Draws one border. `jelly` (0..1) is how much it is shaking at `time`, and each `take` is cut slightly differently. */
-export function drawFrame(g: CanvasRenderingContext2D, w: number, h: number, kind: number, unit: number, jelly: number, take: number, time: number) {
+/** Draws one border on a canvas that reaches `pad` past the picture at `res` pixels to one. `jelly` (0..1) is how much it is shaking at `time`, and each `take` is cut slightly differently. */
+export function drawFrame(g: CanvasRenderingContext2D, w: number, h: number, kind: number, unit: number, jelly: number, take: number, time: number, pad: number, res: number) {
   const { fill, edge } = PAPERS[kind % PAPERS.length];
   const wide = 9 * unit;
   // Each corner is a little off, the way scissors leave it
   const off = (i: number) => Math.sin(kind * 12.9 + i * 7.3) * 2.2 * unit;
   const corners = [[-wide + off(0), -wide + off(1)], [w + wide + off(2), -wide + off(3)], [w + wide + off(4), h + wide + off(5)], [-wide + off(6), h + wide + off(7)]];
   g.save();
-  g.translate(FRAME_PAD, FRAME_PAD);
+  g.translate(pad, pad);
   g.beginPath();
   corners.forEach(([x, y], c) => {
     const [x2, y2] = corners[(c + 1) % 4];
@@ -39,8 +37,8 @@ export function drawFrame(g: CanvasRenderingContext2D, w: number, h: number, kin
   g.closePath();
   g.fillStyle = fill;
   g.shadowColor = 'rgba(80,40,25,0.32)';
-  g.shadowBlur = 14;
-  g.shadowOffsetY = 5;
+  g.shadowBlur = 9 * unit * res;
+  g.shadowOffsetY = 3 * unit * res;
   g.fill();
   g.shadowColor = 'transparent';
   if (fill === '#f3b6c0') {
