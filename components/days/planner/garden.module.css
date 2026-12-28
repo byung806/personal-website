@@ -1,0 +1,120 @@
+.garden {
+  grid-column: 1/-1;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  container-type: inline-size;
+  isolation: isolate;
+  aspect-ratio: 1200/440;
+  min-height: 290px;
+  overflow: hidden;
+  border-radius: 28px;
+  background: linear-gradient(#79b4df, #dcedf2 57%, #fff3cc 70%);
+  color: #16293a;
+  --far: #a9cdb2;
+  --hill: #85b784;
+  --near: #589358;
+  --field: #3b714b;
+  --lake: #f4f8e9;
+  --deep: #79ade0;
+  --roof: #9e4739;
+  --window: #afd1db;
+  --house: #fff6e0;
+  --door: #754637;
+  --stem: #40834d;
+  --leaf: #599765;
+  --pill: #ffffffac;
+  --sun-x: 735px;
+  --sun-y: 123px;
+}
+.garden::before,.garden::after { content:''; position:absolute; inset:0; pointer-events:none; transition:opacity .65s; opacity:0; }
+.garden::before { background: linear-gradient(#7893bc, #f2b7b4 45%,#ffebc9 67%); z-index:-3; }
+.garden::after { background:linear-gradient(#181e49,#46407e 36%,#8f5585 65%, #e49885); z-index:-2; }
+.garden[data-sky=dawn]::before,.garden[data-sky=sunset]::before,.garden[data-sky=night]::after {opacity:1}
+.garden:is([data-sky=dawn],[data-sky=sunset]) {
+  --field:#335549;--near:#577762;--hill:#93aaa1;--far:#9096ac;
+  --lake:#ffe5d7;--deep:#dda4bb;--sun-x:595px;--sun-y:257px;
+  --roof:#453743;--house:#806165;--door:#ffc985;--window:#ffe3ab;
+  --pill:#fff4; color:white;
+}
+.garden[data-sky=sunset] {
+  --sun-x:1000px;--sun-y:208px;--hill:#7c866b;--far:#969098;
+  --field:#323e32; --near:#5e694a;--lake:#ffe1b7;--deep:#e79d86;
+  color:#2a263c;--pill:#fffc;
+}
+.garden[data-sky=night] {
+  --field:#192535;--near:#222d40;--far:#433e67;--hill:#424569;
+  --roof:#28233c;--house:#4a3b59;--window:#ffe2a2;--door:#ffc573;
+  --lake:#ac8cb9;--deep:#535386;--stem:#629386;--leaf:#7eb9a2;
+  --pill:#ffffff24;color:#fff;--sun-y:315px;
+}
+.landscape { position:absolute;inset:0;width:100%;height:100%;z-index:-1; }
+.landscape * {transition: opacity .65s, fill .65s, stop-color .65s, transform .85s var(--ease-out)}
+.sun {transform:translate(var(--sun-x),var(--sun-y)) scaleX(var(--round,1))}
+.moon {transform:translate(680px,202px) scaleX(var(--round,1));opacity:0}
+.lit,.stars {opacity:0}
+[data-sky=night] :is(.lit,.stars) {opacity:1}
+[data-sky=night] .moon {transform:translate(680px,142px) scaleX(var(--round,1));opacity:1}
+[data-sky=night] :is(.birds,.sun,.daylight),[data-sky=dawn] .daylight {opacity:0}
+[data-sky=dawn] .stars {opacity:.3}
+.clouds {animation:cloud 40s ease-in-out infinite alternate;}
+[data-sky=night] .clouds {opacity:.12}
+[data-sky=dawn] .clouds,[data-sky=sunset] .clouds {opacity:.55}
+.birds {transform:translate(727px,160px)}
+.balloon {animation:sail 36s ease-in-out infinite alternate;translate:632px 131px}
+.boat {animation:boat 40s ease-in-out infinite alternate;translate:465px 314px}
+.boat,.balloon,.lantern {scale:var(--round,1) 1}
+.glints {transform:translate(var(--sun-x),0);animation:shimmer 3s ease-in-out infinite alternate}
+[data-sky=night] .glints {transform:translate(668px,0)}
+.smoke {animation:rise 4.2s linear infinite}
+.lantern {animation:hovering 9s ease-in-out infinite alternate;filter:drop-shadow(0 0 7px #ffa75b)}
+.firefly {animation:twinkle 4.5s ease-in-out infinite;filter:drop-shadow(0 0 6px #fff28c)}
+@keyframes shimmer {from{opacity:.55} to{opacity:1}}
+@keyframes rise { from{ opacity:.75 } to{transform:translate(9px,-29px);opacity:0} }
+@keyframes sail {to{translate:475px 161px}}
+@keyframes boat {to{translate:628px 307px}}
+@keyframes cloud {to{transform:translate(93px,-7px)}}
+@keyframes hovering {to{transform:translate(12px,-47px) rotate(6deg)}}
+@keyframes twinkle {0%,100% {opacity:.1} 45% {opacity:1;transform:translate(16px,-9px)} 70%{opacity:.2;transform:translate(9px,-11px)}}
+.flowers,.flowers>div {position:absolute;inset:0;pointer-events:none}
+.flowers>div {inset:auto;height:33%;transform-origin:bottom center;animation:wind 4s ease-in-out infinite alternate}
+@keyframes wind { from {transform:translateX(-50%) rotate(-1.3deg)} to {transform:translateX(-50%) rotate(2deg)} }
+.plant {height:100%;width:100%}
+.stem,.leaves,.head {transition:transform .5s var(--ease-out)}
+.bloom,.bud {transition:opacity .16s, transform .38s var(--ease-out)}
+.bloom {transition-delay:.15s}
+[data-sky=night] .plant .bloom {filter:drop-shadow(0 0 6px #ffe3c831)}
+.title,.controls {position:absolute;top:2.5cqw}
+.title {left:2.5cqw;max-width:70%}
+.title h1 {font:400 5.55cqw/1.05 var(--serif);letter-spacing:-.022em;overflow-wrap:anywhere}
+.title p {margin-top:1cqw;font-size:clamp(13px,1.24cqw,20px);letter-spacing:-.01em}
+.controls {right:2.5cqw;display:grid;justify-items:end;gap:10px;font-size:clamp(12px,1cqw,16px);font-weight:550}
+.controls svg {width:1.16em;height:1.16em;stroke-width:1.8}
+.stats,.stats span,.switcher,.switcher button {display:flex;gap:.55em;align-items:center}
+.stats span,.switcher {background:var(--pill);border-radius:99px;backdrop-filter:blur(8px)}
+.stats span {padding:.5em .84em;gap:.4em}
+.switcher {padding:4px;gap:0}
+.switcher button {width:2.45em;height:2.45em;justify-content:center;border-radius:50%;transition:background .18s, color .18s}
+.switcher [aria-pressed=true] {background:white;color:#22253b;box-shadow:0 2px 6px #182d4d1a}
+@media (hover:hover) {.switcher button:hover {background:#ffffff6b}}
+.paused * {animation-play-state:paused!important}
+@media (max-width: 760px) {
+  .garden {aspect-ratio:auto;height:clamp(300px,55vw,420px);border-radius:23px}
+  .landscape {height:75%;top:auto}
+  .title {top:18px;left:18px;right:18px;max-width:none}
+  .title h1 {font-size:clamp(28px,8.8cqw,50px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.16}
+  .title p {font-size:13px;margin-top:5px}
+  .controls {left:14px;right:14px;top:30%;align-items:center;display:flex;flex-direction:row-reverse;justify-content:space-between;gap:3px;font-size:11px}
+  .stats {gap:4px}
+  .stats span {padding:.5em .7em}
+  .switcher button {width:31px;height:31px}
+  .flowers>div {height:25%}
+  .landscape {mask-image:linear-gradient(transparent,#000 24%)}
+  .moon {translate:44px 27px}
+  .garden[data-sky=day] {--sun-x:865px;--sun-y:160px}
+  .balloon {transform:translateY(26px)}
+}
+@media (max-width:390px) {.stats span:first-child {display:none}}
+@media (prefers-reduced-motion:reduce) {
+  .flowers>div {transform:translateX(-50%)}
+}

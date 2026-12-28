@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, PenLine, X } from 'lucide-react';
 import { METERS, dayScore, dayKey, scoreColor, type DayEntry, type MeterKey, type Meters } from '@/lib/days';
@@ -8,8 +8,9 @@ import TodayBox from './today-box';
 import Meter from './meter';
 import DayTooltip from './day-tooltip';
 
-const KEY_STORAGE = 'days-key';
+const LOCAL_LOG = 'days-widget-demo';
 const BG = '#07070b';
+type DayPatch = { meters?: Meters; note?: string };
 
 /**
  * A daily self-evaluation log: a GitHub-style grid of past days (hover one for its meters and note),
@@ -18,47 +19,67 @@ const BG = '#07070b';
  * and only written once confirmed. Clicking today's dot goes back to today.
  * Pass ?key=<DAYS_KEY> once; it is remembered in localStorage.
  */
-export default function DaysView() {
+function DaysView({ accessKey, todayKey }: { accessKey: string; todayKey: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [key, setKey] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  const queue = useRef(Promise.resolve());
+  const unsaved = useRef(new Map<string, DayPatch>());
+  const inFlight = useRef(0);
+  const latest = useRef<Record<string,DayEntry>>({});
   const [days, setDays] = useState<Record<string, DayEntry>>({});
   const [draft, setDraft] = useState<{ key: MeterKey; value: number } | null>(null);
   const [pulse, setPulse] = useState(0);
   const [tip, setTip] = useState<{ date: string; x: number; y: number } | null>(null);
-  const [note, setNote] = useState('');
+  const [noteDraft, setNote] = useState<string>();
   const [selected, setSelected] = useState<string | null>(null);
   // A past day's unsaved edits; they only reach the server through the overwrite confirm
   const [staged, setStaged] = useState<Meters>({});
 
-  const today = new Date();
-  const todayKey = dayKey(today);
+  const today = new Date(todayKey + 'T12:00:00');
   const day = selected ?? todayKey;
   const isPast = day !== todayKey;
   const entry = days[day];
+  const note = noteDraft ?? entry?.note ?? '';
   const [yr, mo, dd] = day.split('-').map(Number);
   const dayDate = new Date(yr, mo - 1, dd);
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const fromUrl = url.searchParams.get('key');
-    if (fromUrl) {
-      try { localStorage.setItem(KEY_STORAGE, fromUrl); } catch {}
-      url.searchParams.delete('key');
-      window.history.replaceState(null, '', url.pathname + url.search);
-    }
-    let k = fromUrl;
-    if (!k) try { k = localStorage.getItem(KEY_STORAGE); } catch {}
-    if (!k) return;
-    fetch('/api/days', { headers: { 'x-days-key': k } })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((entries: DayEntry[]) => {
-        setKey(k);
-        setDays(Object.fromEntries(entries.map((d) => [d.date, d])));
-        setNote(entries.find((d) => d.date === todayKey)?.note ?? '');
-      })
-      .catch(() => {});
-  }, [todayKey]);
+    const controller = new AbortController();
+    const load = async () => {
+      setSelected(null);
+      setStaged({});
+      setDraft(null);
+      setNote(undefined);
+      setReady(false);
+      await queue.current;
+      let entries: DayEntry[];
+      if (accessKey) {
+        const r = await fetch('/api/days', { headers: { 'x-days-key': accessKey }, signal: controller.signal, cache:'no-store' });
+        if (!r.ok) throw Error();
+        entries = await r.json();
+      } else {
+        entries = JSON.parse(localStorage.getItem(LOCAL_LOG) || '[]');
+      }
+      if (controller.signal.aborted) return;
+      const loaded = Object.fromEntries(entries.map(d => [d.date, d]));
+      unsaved.current.forEach((_, date) => { loaded[date] = latest.current[date]; });
+      latest.current = loaded;
+      setDays(latest.current);
+      setReady(true);
+    };
+    load().catch(() => { if (!controller.signal.aborted) setError('Could not load the log. Reload to retry.'); });
+    return () => controller.abort();
+  }, [todayKey, accessKey]);
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (inFlight.current || unsaved.current.size) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -68,9 +89,46 @@ export default function DaysView() {
     return () => ro.disconnect();
   }, []);
 
-  const save = (date: string, patch: { meters?: Meters; note?: string }) => {
-    if (!key) return;
-    const prev = days[date];
+  // Send only changed fields. A meter change must never replace a newer note from another device.
+  const enqueue = (date: string, patch: DayPatch) => {
+    const snapshot = latest.current[date];
+    inFlight.current++;
+    queue.current = queue.current.then(async () => {
+      const missed = unsaved.current.get(date);
+      const change = missed
+        ? { ...missed, ...patch, meters: { ...missed.meters, ...patch.meters } }
+        : patch;
+      try {
+        if (!accessKey) {
+          localStorage.setItem(LOCAL_LOG, JSON.stringify(Object.values(latest.current)));
+          unsaved.current.clear();
+        } else {
+          const r = await fetch('/api/days', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'x-days-key': accessKey },
+            body: JSON.stringify({ date, ...change }),
+            keepalive: true,
+          });
+          if (!r.ok) throw Error();
+          const saved: DayEntry = await r.json();
+          if (latest.current[date] === snapshot) {
+            latest.current[date] = saved;
+            setDays({ ...latest.current });
+          }
+          unsaved.current.delete(date);
+        }
+      } catch {
+        unsaved.current.set(date, change);
+      } finally {
+        inFlight.current--;
+        setError(unsaved.current.size ? 'Log not saved.' : '');
+      }
+    });
+  };
+
+  const save = (date: string, patch: DayPatch) => {
+    if (!ready) return;
+    const prev = latest.current[date];
     const base: DayEntry = prev ?? { date, score: null, meters: {}, note: null };
     const meters = { ...base.meters, ...patch.meters };
     const optimistic: DayEntry = {
@@ -79,20 +137,9 @@ export default function DaysView() {
       score: dayScore(meters) ?? base.score,
       note: patch.note === undefined ? base.note : patch.note.trim() || null,
     };
-    setDays((d) => ({ ...d, [date]: optimistic }));
-    fetch('/api/days', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'x-days-key': key },
-      body: JSON.stringify({ date, ...patch }),
-    })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((saved: DayEntry) => setDays((d) => ({ ...d, [date]: saved })))
-      .catch(() => setDays((d) => {
-        const next = { ...d };
-        if (prev) next[date] = prev;
-        else delete next[date];
-        return next;
-      }));
+    latest.current[date] = optimistic;
+    setDays({ ...latest.current });
+    enqueue(date, patch);
   };
 
   const commitMeter = (meter: MeterKey, value: number) => {
@@ -109,7 +156,7 @@ export default function DaysView() {
     setSelected(date === todayKey ? null : date);
     setStaged({});
     setDraft(null);
-    setNote(days[date]?.note ?? '');
+    setNote(undefined);
   };
 
   const noteChanged = isPast && note.trim() !== (entry?.note ?? '');
@@ -117,6 +164,7 @@ export default function DaysView() {
   const confirmOverwrite = () => {
     save(day, { ...(Object.keys(staged).length ? { meters: staged } : {}), ...(noteChanged ? { note } : {}) });
     setStaged({});
+    setNote(undefined);
     setPulse(Date.now());
   };
 
@@ -126,15 +174,15 @@ export default function DaysView() {
   // On a past day, what was saved stays visible as a ghost while it's being changed
   const ghostScore = isPast && (pending || draft) && entry?.score !== value ? entry?.score ?? null : null;
 
-  const small = width < 640;
+  const small = width < 550;
   // Today and its meters are the centerpiece: a big box and fat pills that are easy to grab
-  const todaySize = small ? 150 : 220;
-  const pillWidth = small ? 40 : 46;
-  const pillGap = small ? 14 : 16;
+  const todaySize = small ? 124 : 168;
+  const pillWidth = small ? Math.min(38, Math.floor((width-54)/5)) : 42;
+  const pillGap = small ? 10 : 14;
   // The history grid sits underneath as a smaller strip
-  const cell = small ? 9 : 12;
+  const cell = small ? 10 : 12;
   const gap = 3;
-  const weeks = Math.max(4, Math.min(53, Math.floor((Math.min(width, 900) + gap) / (cell + gap))));
+  const weeks = Math.max(4, Math.min(53, Math.floor((Math.min(width - 12, 900) + gap) / (cell + gap))));
 
   // Columns are weeks (Sunday on top); the last column is this week, ending with today
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() - 7 * (weeks - 1));
@@ -159,21 +207,27 @@ export default function DaysView() {
     setTip({ date, x, y: r.top });
   };
 
+  useEffect(() => {
+    const dismiss = () => setTip(null);
+    window.addEventListener('scroll', dismiss, { passive: true });
+    return () => window.removeEventListener('scroll', dismiss);
+  }, []);
+
   const meters = METERS.map((m) => (
     <Meter
       key={m.key}
-      meter={m}
+      meter={!accessKey && m.key === 'social' ? { ...m, description: 'Time with friends and family' } : m}
       width={pillWidth}
-      height={small ? 150 : todaySize - 26}
+      height={small ? 120 : todaySize - 26}
       value={liveMeters[m.key] ?? null}
       ghost={isPast && liveMeters[m.key] !== entry?.meters[m.key] ? entry?.meters[m.key] ?? null : null}
-      editable={!!key}
+      editable={ready}
       onDraft={(v) => setDraft({ key: m.key, value: v })}
       onCommit={(v) => commitMeter(m.key, v)}
     />
   ));
 
-  const noteInput = key && (
+  const noteInput = ready && (
     <label
       className="flex w-full max-w-sm items-center gap-2 rounded-xl border bg-white/[0.04] px-3 py-2 transition-colors focus-within:bg-white/[0.07]"
       style={{ borderColor: value ? scoreColor(value, 0.4) : 'rgba(255, 255, 255, 0.14)' }}
@@ -184,7 +238,11 @@ export default function DaysView() {
         maxLength={280}
         placeholder={isPast ? 'One line about this day' : 'One line about today'}
         onChange={(e) => setNote(e.target.value)}
-        onBlur={() => !isPast && note.trim() !== (entry?.note ?? '') && save(todayKey, { note })}
+        onBlur={() => {
+          if (isPast) return;
+          if (noteDraft !== undefined && note.trim() !== (entry?.note ?? '')) save(todayKey, { note });
+          setNote(undefined);
+        }}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         className="w-full bg-transparent text-sm text-white/85 outline-none placeholder:text-white/30"
       />
@@ -192,8 +250,7 @@ export default function DaysView() {
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center px-4 transition-[background] duration-700"
+    <section id="days" className="widget log-widget"
       style={{
         backgroundColor: BG,
         backgroundImage: value
@@ -202,13 +259,22 @@ export default function DaysView() {
       }}
       onClick={() => setTip(null)}
     >
-      <div ref={wrapRef} className="w-full max-w-[1100px] flex flex-col items-center gap-12">
+      <div className="flex items-center justify-between mb-5">
+        <h2>Days</h2>
+        {isPast && <button onClick={() => open(todayKey)} className="text-white/70">Back to today</button>}
+      </div>
+      {error && <p role="alert" className="mb-3 text-center">{error}{' '}
+        {ready && <button className="underline" onClick={() => {
+          if (!inFlight.current) unsaved.current.forEach((_, date) => enqueue(date, {}));
+        }}>Retry</button>}
+      </p>}
+      <div ref={wrapRef} className="w-full flex flex-col items-center gap-6">
         {width > 0 && (
           <>
-            <div className="flex flex-col items-center gap-8">
-              <div className={`flex items-end ${small ? 'flex-col items-center gap-8' : 'gap-12'}`}>
-                <TodayBox size={todaySize} date={dayDate} value={value} ghost={ghostScore} editable={!!key && !isPast} pulse={pulse} />
-                <div className="flex" style={{ gap: pillGap }}>{meters}</div>
+            <div className="flex max-w-full flex-col items-center gap-5">
+              <div className={`flex items-end ${small ? 'flex-col items-center gap-5' : 'gap-9'}`}>
+                <TodayBox size={todaySize} date={dayDate} value={value} ghost={ghostScore} editable={ready && !isPast} pulse={pulse} />
+                <div className="day-meters flex" style={{ gap: pillGap }}>{meters}</div>
               </div>
               {noteInput}
               {isPast && pending && (
@@ -220,7 +286,7 @@ export default function DaysView() {
                   Overwrite {dayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}?
                   <button
                     aria-label="Discard changes"
-                    onClick={() => { setStaged({}); setNote(entry?.note ?? ''); }}
+                    onClick={() => { setStaged({}); setNote(undefined); }}
                     className="rounded-lg p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white/80"
                   >
                     <X size={15} />
@@ -243,7 +309,7 @@ export default function DaysView() {
                   </span>
                 ))}
               </div>
-              <div className="flex" style={{ gap }}>
+              <div className="day-history flex" style={{ gap }}>
                 {columns.map((col, c) => (
                   <div key={c} className="flex flex-col" style={{ gap }}>
                     {col.map((date, r) => {
@@ -252,24 +318,37 @@ export default function DaysView() {
                       const isOpen = date === day;
                       const score = isOpen ? value : days[date]?.score;
                       return (
-                        <motion.div
+                        <button
+                          aria-label={`Open ${date}`}
+                          aria-pressed={isOpen}
+                          tabIndex={isOpen ? 0 : -1}
                           key={date}
-                          initial={{ opacity: 0, scale: 0.4 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={{ delay: (weeks - c) * 0.014 + r * 0.01, duration: 0.4, ease: 'easeOut' }}
-                          whileHover={{ scale: 1.35 }}
+                          onKeyDown={(e) => {
+                            const delta = { ArrowLeft:-7, ArrowRight:7, ArrowUp:-1, ArrowDown:1 }[e.key];
+                            if (!delta) return;
+                            e.preventDefault();
+                            const buttons = e.currentTarget.closest('.day-history')?.querySelectorAll('button');
+                            const next = buttons?.[c * 7 + r + delta];
+                            if (next) {
+                              next.focus();
+                              showTip(next.dataset.date!, next);
+                            }
+                          }}
+                          data-date={date}
+                          onBlur={() => setTip(null)}
                           onPointerEnter={(e) => showTip(date, e.currentTarget)}
                           onPointerLeave={() => setTip(null)}
                           onClick={(e) => {
                             e.stopPropagation();
                             showTip(date, e.currentTarget);
-                            if (key) open(date);
+                            if (ready) open(date);
                           }}
                           style={{
+                            animationDelay: `${(weeks - c) * 14 + r * 10}ms`,
                             width: cell,
                             height: cell,
                             borderRadius: cell * 0.3,
-                            cursor: key ? 'pointer' : undefined,
+                            cursor: ready ? 'pointer' : undefined,
                             background: score ? scoreColor(score) : 'rgba(255, 255, 255, 0.05)',
                             boxShadow: [
                               score ? `0 0 ${score / 12}px ${scoreColor(score, 0.45)}` : '',
@@ -287,6 +366,8 @@ export default function DaysView() {
         )}
       </div>
       {tip && <DayTooltip date={tip.date} entry={days[tip.date]} x={tip.x} y={tip.y} />}
-    </div>
+    </section>
   );
 }
+
+export default memo(DaysView);

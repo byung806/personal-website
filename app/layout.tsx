@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Libre_Baskerville } from "next/font/google";
 import localFont from "next/font/local";
-import { GoogleAnalytics } from '@next/third-parties/google';
+import SiteAnalytics from "@/components/site-analytics";
+import { siteTitle } from "@/lib/site";
 import "./globals.css";
 import ThemeProvider from "@/components/theme-provider";
 import { SnowProvider } from "@/components/snow/snow-provider";
@@ -28,7 +29,7 @@ const libreBaskerville = Libre_Baskerville({
 });
 
 export const metadata: Metadata = {
-    title: "Bryan Yung",
+    title: siteTitle,
     description: "Currently a CS student at CMU. Incoming @ Stripe. Interested in 3D, AI, design.",
     icons: {
         icon: "/favicon.ico",
@@ -60,7 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </ThemeProvider>
             </body>
             {process.env.NEXT_PUBLIC_GA_ID ? (
-                <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID} />
+                <SiteAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID} />
             ) : null}
         </html>
     );

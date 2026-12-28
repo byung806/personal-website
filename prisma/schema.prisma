@@ -134,3 +134,12 @@ model Day {
 
   @@map("days")
 }
+
+/// One private planner. Compare revision on write so stale tabs cannot overwrite a newer plan.
+model DaysPlanner {
+  id       Int  @id
+  revision Int
+  data     Json
+
+  @@map("days_planner")
+}

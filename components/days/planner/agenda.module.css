@@ -1,0 +1,165 @@
+/* The two dashboard cards share a baseline with the hills in the timeline. */
+.priorities, .schedule { min-height: clamp(306px, 24vw, 392px); }
+.priorities { display: flex; flex-direction: column; }
+.header { display: flex; align-items: center; gap: 10px; }
+.header > div:first-child { flex: 1; min-width: 0; }
+.header p { margin-top: 2px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sun { color: #ffdc77; filter: drop-shadow(0 0 9px #ffc65c38); }
+.prioritiesList { display: grid; grid-template-rows: repeat(3, minmax(54px, 1fr)); gap: 7px; margin-top: 14px; flex: 1; }
+.prioritiesList li { display: flex; align-items: stretch; border-radius: 16px; min-width: 0; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.prioritiesList li[data-active="true"] {
+  background: var(--accent); color: var(--accent-text, #1a2440);
+  box-shadow: 0 7px 20px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.prioritiesList li[data-drag="true"] { outline: 1px dashed var(--accent); opacity: .6; }
+.checkTask { flex: 1; min-width: 0; display: flex; gap: 13px; padding: 7px 0 7px 14px; text-align: left; font-weight: 500; align-items: center; }
+.checkTask span:first-child { flex: 0 0 29px; font: 30px/1 var(--serif); display: grid; place-items: center; height: 29px; }
+.checkTask span:last-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.checkTask .checked { background: var(--accent); border-radius: 50%; color: var(--accent-text, #1a2440); }
+.crossed { text-decoration: line-through; opacity: .75; }
+.placeholder { color: var(--muted); }
+.taskActions { display: flex; align-items: center; padding-right: 5px; }
+.taskActions button { width: 28px; height: 100%; display: grid; place-items: center; }
+.handle { cursor: grab; touch-action: none; }
+.handle:active { cursor: grabbing; }
+@media (hover:hover) {
+  .priorities:not(:hover, :focus-within) .taskActions { opacity: 0; }
+  .prioritiesList li:not([data-active="true"]):hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .taskActions button:hover { transform: scale(1.14); }
+}
+@media (min-width:901px) and (max-width:1150px) {
+  .checkTask { gap: 7px; padding-left: 7px; font-size: 13px; }
+}
+
+section.schedule {
+  position: relative; isolation: isolate; overflow: hidden; color: #193354;
+  background:
+    radial-gradient(ellipse 24% 72% at 60% 87%, #ffdd9c 0%, #ffbd8e66 38%, transparent 88%),
+    radial-gradient(ellipse 20% 88% at 78% 80%, #c46897a8, transparent 90%),
+    linear-gradient(90deg, transparent 46%, #6e6d9d1a 55%, #33265959 62%, #211c4dcc 75%, #151646 90%, #161942),
+    linear-gradient(180deg, #85c7ed, #e2eeed 67%, #fff2dc 84%);
+}
+.schedule .header { align-items: start; }
+.schedule .header h2, .schedule .header p { color: inherit; }
+.schedule .header p { max-width: min(90%, 312px); font-weight: 500; }
+.landscape { position: absolute; width: 100%; height: 100%; inset: 0; z-index: -2; }
+.openDay { align-self: flex-start; color: white; height: 32px; text-shadow: 0 1px 4px #1f174388; font-size: 12px; font-weight: 500; }
+.add, .toggle { align-self: center; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; }
+.schedule .add { width: 32px; height: 32px; background: #fff; color: #1a2241; align-self: flex-start; }
+.now { position: absolute; z-index: -1; width: 1.5px; bottom: 10%; background: #fffe; box-shadow: 0 0 5px #ffffff50; }
+.now::before { content: ''; position: absolute; width: 22px; height: 22px; background: radial-gradient(circle at 40% 30%, #fff8c1, #ffdb62); border-radius: 50%; box-shadow: 0 0 25px 8px #ffe074ad; transform: translate(-47%, -50%); }
+.now[data-night="true"]::before { background: #faf9ff; box-shadow: 0 0 17px 5px #e3defa88; }
+.tick { position: absolute; bottom: 5px; transform: translateX(-50%); color: white; font-size: 11px; font-weight: 600; text-shadow: 0 1px 4px #091526ba; }
+.tick::before { content: ''; display: block; margin: auto auto 1px; width: 1px; height: 5px; background: #fff; }
+.bubble {
+  display: flex; position: absolute; overflow: hidden; color: #222335; background: #fffcffef;
+  min-height: 43px; border-radius: 12px; box-shadow: 0 6px 14px #22203926, inset 0 0 0 1px #ffffff91;
+  transition: transform .18s var(--ease-out);
+}
+.bubble:hover, .bubble:focus-within { transform: translateY(-2px); box-shadow: 0 8px 19px #2220393d; }
+.bubble i { height: 3px; position: absolute; left: 0; bottom: 0; pointer-events: none; opacity: .58; }
+.bubbleBody { min-width: 0; flex: 1; padding: 6px 9px; text-align: left; line-height: 1.3; font-size: 12px; font-weight: 600; }
+.bubbleBody span, .block span, .block small, .allDay button, .month small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bubbleBody small { color: #515361; font-size: 11px; font-weight: 400; }
+.bubble .toggle { width: 16px; height: 16px; border: 1.5px solid #54576b; margin-left: 10px; }
+.bubble .toggle[aria-pressed="true"] { background: #464f78; color: #fff; }
+.more { position: absolute; right: 4%; bottom: 14%; color: white; font-size: 12px; background: #0004; border-radius: 16px; padding: 3px 8px; }
+@media (max-width:550px) {
+  .schedule .header { gap: 7px; }
+  .schedule .header h2 { font-size: 25px; }
+  .schedule .header p { max-width: 180px; }
+  .schedule .add { width: 27px; height: 27px; }
+  .openDay { height: 27px; }
+}
+@media (max-width:380px) { .openDay { display: none; } }
+
+/* Shared form controls for the calendar and the other planner collections. */
+.form { display: flex; flex-direction: column; gap: 15px; }
+.form label { display: grid; gap: 6px; font-size: 13px; min-width: 0; color: var(--muted); }
+.form label.checkbox, .taskField, .palette, .actions, .toolbar, .group, .segment { display: flex; align-items: center; gap: 8px; }
+.form input:not([type=checkbox], [type=range]), .form textarea, .form select {
+  width: 100%; max-width: 100%; min-width: 0; min-height: 42px; border-radius: 12px; padding: 9px 11px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 93%, var(--text)); color: var(--text); font-size: 14px;
+}
+.form textarea { resize: vertical; }
+.form input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+.form [role="alert"] { font-size: 13px; color: #db7265; }
+.split { display: grid; gap: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.palette button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: white; }
+.palette button[aria-pressed=true] { outline: 1px solid var(--muted); outline-offset: 2px; }
+.actions { justify-content: flex-end; gap: 14px; font-size: 13px; }
+.actions .delete { margin-right: auto; color: #db7265; }
+button.primary { background: var(--accent); color: var(--accent-text, #1a2440); padding: 10px 17px; font-weight: 600; font-size: 13px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+button.primary:disabled { opacity: .5; cursor: default; }
+button.primary:hover:not(:disabled) { filter: brightness(1.07); }
+
+/* Week, day, month and plan views */
+dialog.calendar { width: min(1200px, 96vw); max-width: 96vw; }
+.toolbar { justify-content: flex-end; flex-wrap: wrap; margin: 0 0 18px; gap: 12px; }
+.group { margin-right: auto; }
+.group button, .segment button { min-height: 34px; padding: 0 11px; display: grid; place-items: center; border-radius: 99px; font-size: 12px; }
+.segment { border-radius: 99px; gap: 0; padding: 3px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.segment button[aria-pressed=true], .group button:nth-child(2) { color: var(--text); background: var(--surface); box-shadow: 0 2px 8px #0002; }
+.group button:hover, .segment button:hover { background: var(--line); }
+.weekScroll, .plan, .month { max-height: 64dvh; overflow: auto; border-radius: 18px; border: 1px solid var(--line); overscroll-behavior: contain; scrollbar-width: thin; }
+.weekScroll { position: relative; container-type: inline-size; }
+.weekGrid { display: grid; min-width: calc(56px + var(--days) * 116px); }
+@container (max-width: 400px) {
+  .weekGrid { min-width: calc(56px + var(--days) * (100cqw - 56px) / 2); }
+}
+.dayTitles { display: grid; position: sticky; top: 0; z-index: 5; grid-template-columns: inherit; grid-column: 1 / -1; background: var(--surface); }
+.dayTitles > span, .hours { align-self: end; font-size: 11px; color: var(--muted); text-align: right; padding-right: 8px; position: sticky; left: 0; z-index: 3; background: var(--surface); }
+.dayTitles > span { padding-block: 9px; align-self: stretch; display: flex; align-items: end; justify-content: flex-end; }
+.dayTitles > div { min-width: 0; }
+.dayLabel { width: 100%; display: grid; justify-items: center; gap: 1px; padding: 8px 0; font-size: 10px; text-transform: uppercase; letter-spacing: .045em; font-weight: 600; }
+.dayLabel span, .month button span { display: grid; place-items: center; border-radius: 50%; height: 31px; width: 31px; font: 21px/1 var(--serif); }
+.dayLabel[aria-current="date"] span, .month button[aria-current="date"] span { background: var(--accent); color: var(--accent-text, #1a2440); }
+.dots { display: flex; gap: 2px; height: 5px; margin-top: 3px; }
+.dots i { width: 5px; border-radius: 50%; }
+.allDay { position: relative; display: grid; gap: 2px; min-height: 32px; border-top: 1px solid var(--line); padding: 5px 2px; }
+.allDay button { text-align: left; padding: 3px 6px; color: white; font-size: 11px; border-radius: 7px; position: relative; }
+.allDay button:first-child { position: absolute; inset: 0; width: 100%; }
+.hours span { display: block; }
+.dayColumn { position: relative; border-left: 1px solid var(--line); }
+.dayColumn[data-today=true] { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.dayColumn .slot { width: 100%; display: block; border-top: 1px solid var(--line); }
+.slot:hover, .allDay:hover, .plan button:hover, .month button:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.dayColumn .block {
+  position: absolute; cursor: grab; touch-action: none; user-select: none; padding: 2px 7px;
+  border-radius: 9px; text-align: left; line-height: 1.3; overflow: hidden; color: #fff;
+  font-size: 12px; font-weight: 550; box-shadow: 0 2px 5px #0002; display: flex; flex-direction: column;
+}
+.dayColumn .block[data-kind="task"] { border: 1px dashed var(--muted); background: var(--surface); color: var(--text); }
+.block span, .block small { width: 100%; flex-shrink: 0; }
+.block small { opacity: .9; font-size: 10px; font-weight: 400; }
+.block[data-drag="true"] { z-index: 4; cursor: grabbing; box-shadow: 0 6px 18px #0005; }
+.weekNow { height: 2px; background: var(--accent); width: 100%; position: absolute; pointer-events: none; }
+.weekNow::before { display: block; content: ''; width: 10px; height: 10px; transform: translate(-5px,-4px); border-radius: 50%; background: inherit; }
+.month { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
+.month > span { text-align: center; padding: 7px 1px; font-size: 12px; color: var(--muted); }
+.month button { padding: 3px; min-height: 90px; border: solid var(--line); border-width: .5px; display: flex; flex-direction: column; gap: 2px; }
+.month button span { margin: 0 auto; height: 24px; width: 24px; font-size: 18px; }
+.month button[data-other=true] { opacity: .5; }
+.month small { width: 100%; color: white; border-radius: 5px; padding: 1px 5px; font-size: 11px; }
+.month em { margin-left: 3px; font-size: 10px; }
+.plan button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; border-left: 4px solid transparent; overflow-wrap: anywhere; }
+.plan button:first-child { font: 22px/1.3 var(--serif); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.plan small { white-space: nowrap; color: var(--muted); }
+@media (max-width:640px) {
+  .form input:not([type=checkbox], [type=range]), .form textarea, .form select { font-size: 16px; }
+  .toolbar .segment { order: 3; width: 100%; }
+  .segment button { flex: 1; }
+  .month button { min-height: 60px; }
+  .month small { height: 5px; color: transparent; }
+  .group { gap: 0; }
+  .group button { padding: 0 8px; }
+  .toolbar { gap: 6px; }
+}
+@media (max-width:420px) {
+  .split:has(input[type=date], input[type=month]) { grid-template-columns: minmax(0,1fr); }
+  .actions { gap: 9px; }
+  .actions button.primary { padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bubble:hover, .bubble:focus-within, .taskActions button:hover { transform: none; }
+}
