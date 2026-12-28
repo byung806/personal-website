@@ -1,11 +1,12 @@
 'use client';
 
-import { memo, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { memo, useEffect, useId, useCallback, useRef, useState, type PointerEvent } from 'react';
 import { Flame, Pause, Play } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { dayKey } from '@/lib/days';
 import { usePlanner } from './context';
-import { adjusted, type PlannerData } from './model';
+import { adjusted } from './model';
+import { Heatmap, WEEKS } from './heatmap';
 import s from './wellbeing.module.css';
 
 function pointOnDial(hours: number, radius = 127) {
@@ -283,58 +284,14 @@ export function LifeBalance() {
   );
 }
 
-const historyDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-const historyLength = 38 * 7;
-
-// Keep the same definition of a check-in as the garden streak, including partial progress.
-const History = memo(function History({ days, today }: Pick<PlannerData, 'days'> & { today: string }) {
-  const [selected, select] = useState<number | null>(null);
-  const dates = useMemo(() => {
-    const date = new Date(today + 'T12:00:00');
-    date.setDate(date.getDate() - historyLength);
-    return Array.from({ length: historyLength }, () => {
-      date.setDate(date.getDate() + 1);
-      return { key: dayKey(date), dateLabel: historyDate.format(date) };
-    });
-  }, [today]);
-  const entries = useMemo(() => dates.map(({ key, dateLabel }) => {
-    const count = Object.values(days[key]?.values ?? {}).filter(n => n > 0).length;
-    const label = dateLabel + ' · ' + count + (count === 1 ? ' habit logged' : ' habits logged');
-    return { key, label, count };
-  }), [dates, days]);
-
-  return (
-    <section id="consistency" className={`widget wide ${s.consistency}`}>
-      <header className={s.head}>
-        <h2>Consistency, last 38 weeks</h2>
-        {selected !== null && <output>{entries[selected].label}</output>}
-      </header>
-      <div className={s.weeks} dir="rtl">
-        <div dir="ltr" className={s.history} onPointerLeave={e => {
-          if (e.pointerType === 'mouse') select(null);
-        }}>
-          {entries.map(({ key, label, count }, i) => (
-            <button key={key} aria-label={label} data-logged={count > 0} data-active={i === selected}
-              tabIndex={i === (selected ?? historyLength - 1) ? 0 : -1}
-              onFocus={() => select(i)} onBlur={() => select(null)}
-              onClick={e => { e.currentTarget.focus({ preventScroll: true }); select(i); }}
-              onPointerEnter={e => { if (e.pointerType === 'mouse') select(i); }}
-              onKeyDown={e => {
-                const offsets: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1, Home: -i, End: dates.length - 1 - i };
-                if (e.key === 'Escape') return select(null);
-                if (!(e.key in offsets)) return;
-                e.preventDefault();
-                const next = e.currentTarget.parentElement?.children[i + offsets[e.key]];
-                if (next instanceof HTMLButtonElement) next.focus();
-              }}/>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-});
-
 export function Consistency() {
-  const { data, today } = usePlanner();
-  return <History days={data.days} today={today}/>;
+  const { data: { days }, today } = usePlanner();
+  const habitDay = useCallback((date: string) => {
+    const count = Object.values(days[date]?.values ?? {}).filter(n => n > 0).length;
+    return {
+      detail: count + (count === 1 ? ' habit logged' : ' habits logged'),
+      color: count ? 'var(--accent)' : undefined,
+    };
+  }, [days]);
+  return <Heatmap id="consistency" title={`Consistency, last ${WEEKS} weeks`} through={today} describe={habitDay}/>;
 }

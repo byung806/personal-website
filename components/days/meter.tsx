@@ -13,7 +13,7 @@ type Props = {
   /** The saved value, drawn as a dashed silhouette while a past day is being changed */
   ghost?: number | null;
   editable: boolean;
-  onDraft: (score: number) => void;
+  onDraft: (score: number | null) => void;
   onCommit: (score: number) => void;
 };
 
@@ -52,16 +52,20 @@ export default function Meter({ meter, width, height, value, ghost, editable, on
         className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 w-40 -translate-x-1/2 rounded-lg border border-white/10 bg-[#111118]/95 px-2 py-1.5 text-center text-[10px] leading-snug text-white/50 transition-opacity duration-150"
         style={{ opacity: hovered || dragging ? 1 : 0 }}
       >
-        <span className="block text-[11px] text-white/85">{meter.label}</span>
+        <span className="block text-[11px] tabular-nums text-white/85">
+          {meter.label}{value !== null && ' · ' + value}
+        </span>
         {meter.description}
       </span>
       <motion.div
         ref={ref}
         role={editable ? 'slider' : undefined}
         aria-label={meter.label}
+        aria-orientation="vertical"
         aria-valuemin={MIN_SCORE}
         aria-valuemax={MAX_SCORE}
-        aria-valuenow={value ?? undefined}
+        aria-valuenow={shown}
+        aria-valuetext={value === null ? 'Unrated' : value + ' out of 100'}
         tabIndex={editable ? 0 : -1}
         animate={{ scale: dragging ? 1.06 : 1 }}
         transition={{ type: 'spring', stiffness: 300, damping: 20 }}
@@ -76,24 +80,35 @@ export default function Meter({ meter, width, height, value, ghost, editable, on
           transition: 'box-shadow 0.3s ease',
         }}
         onPointerDown={(e) => {
-          if (!editable) return;
+          if (!editable || !e.isPrimary || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           setDragging(true);
           draftTo(scoreAt(e.clientY));
         }}
         onPointerMove={(e) => {
-          if (dragging) draftTo(scoreAt(e.clientY));
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) draftTo(scoreAt(e.clientY));
         }}
-        onPointerUp={() => {
-          if (!dragging) return;
+        onPointerUp={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
           setDragging(false);
           if (draftRef.current !== null) onCommit(draftRef.current);
           draftRef.current = null;
         }}
+        onLostPointerCapture={() => {
+          if (draftRef.current === null) return;
+          draftRef.current = null;
+          setDragging(false);
+          onDraft(null);
+        }}
         onKeyDown={(e) => {
-          if (!editable || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+          if (!editable) return;
+          const v = value ?? 0;
+          const keys: Record<string, number> = {
+            ArrowUp: v + 5, ArrowDown: v - 5, ArrowLeft: v - 5, ArrowRight: v + 5, Home: MIN_SCORE, End: MAX_SCORE,
+          };
+          if (keys[e.key] === undefined) return;
           e.preventDefault();
-          onCommit(Math.min(MAX_SCORE, Math.max(MIN_SCORE, (value ?? 0) + (e.key === 'ArrowUp' ? 5 : -5))));
+          onCommit(Math.min(MAX_SCORE, Math.max(MIN_SCORE, keys[e.key])));
         }}
       >
         <motion.div

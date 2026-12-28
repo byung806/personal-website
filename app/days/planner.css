@@ -36,10 +36,6 @@ html:has(.days-planner dialog[open]) {overflow:hidden}
 }
 .planner-grid [id] {scroll-margin-block:var(--space)}
 .planner-grid .wide {grid-column:span 2}
-.planner-grid .log-widget {grid-column:1/-1; padding:22px;overflow:clip;color:white}
-.day-history button {animation:day-appear .4s ease-out backwards;transition:transform .15s var(--ease-out)}
-.day-history button:is(:hover,:focus-visible) {transform:scale(1.35)}
-@keyframes day-appear {from{opacity:0;transform:scale(.4)}}
 .planner-rail {
   z-index:35; position:fixed;left:14px;top:var(--space);bottom:var(--space);
   display:flex;flex-direction:column;align-items:center;gap:3px;overflow:auto;scrollbar-width:none;
@@ -109,7 +105,6 @@ html:has(.days-planner dialog[open]) {overflow:hidden}
   .planner-rail[data-expanded=false] button:first-child svg {transform:rotate(-90deg)}
   .planner-rail[data-expanded=false] :is([data-item=goals],[data-item=money],[data-item=vision],[data-item=notes],[data-item=widgets],button:last-child,.rail-space) {display:none}
   .planner-rail[data-expanded=true] {top:auto;bottom:10px;max-height:92dvh}
-  .planner-grid .log-widget {padding:16px}
   .save-warning {bottom:86px;width:94vw}
 }
 @media(max-width:480px) {
@@ -128,11 +123,4 @@ html:has(.days-planner dialog[open]) {overflow:hidden}
   .planner-rail[data-expanded=false] {width:calc(100vw - 18px);justify-content:space-between;padding-inline:5px}
   .planner-rail[data-expanded=false] button {width:12%;min-width:0}
   .planner-rail[data-expanded=false] i {width:31px;height:31px}
-  .planner-grid .log-widget {padding-inline:18px}
-  .day-meters > :first-child > span {left:100%}
-  .day-meters > :last-child > span {left:0}
-}
-@media(max-width:375px){
-  .day-meters > :first-child > span {left:150%}
-  .day-meters > :last-child > span {left:-50%}
 }

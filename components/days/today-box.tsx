@@ -35,7 +35,7 @@ export default function TodayBox({ size, date, value, ghost, editable, pulse }: 
   }, [pulse]);
 
   const shown = value ?? MIN_SCORE;
-  const glow = value ? 8 + value * 0.4 : 0;
+  const glow = value ? (8 + value * 0.4) * Math.min(1, size / 150) : 0;
 
   return (
     <motion.div

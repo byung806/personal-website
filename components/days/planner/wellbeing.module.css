@@ -98,43 +98,11 @@
   .rings { width: 49%; font-size: 18px; }
 }
 
-.consistency { container: consistency / inline-size; }
-.consistency .head { position: relative; margin-bottom: 10px; }
-.consistency output { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-/* Keep the newest column visible on narrow screens. Swipe right to see earlier weeks. */
-.weeks { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
-.history {
-  display: grid;
-  aspect-ratio: 38 / 7;
-  grid-template-columns: repeat(38, minmax(0, 1fr));
-  grid-template-rows: repeat(7, minmax(0, 1fr));
-  grid-auto-flow: column;
-}
-.history button { position: relative; min-width: 0; min-height: 0; outline-offset: -2px; }
-.history button::after {
-  content: '';
-  position: absolute;
-  inset: clamp(1px, .15cqw, 2px);
-  background: #ffffff0d;
-  border-radius: 17%;
-  transition: background .22s, box-shadow .15s;
-}
-.history button[data-logged=true]::after { background: var(--accent); }
-.history button[data-active=true]::after { box-shadow: inset 0 0 0 1.5px white; }
-@container consistency (max-width: 440px) {
-  .head:has(output) h2 { opacity: 0; }
-  .head output { position: absolute; inset-inline-start: 0; }
-}
-
 @media (max-width: 900px) {
   .dial { margin-block: 32px; }
   :global(.widget).orchard { grid-row: auto; }
   .tree svg { max-height: 306px; }
   .rings { width: min(54%, 180px); font-size: 30px; }
-  /* Show whole columns at rest while keeping touch targets large enough to explore. */
-  @container consistency (max-width: 600px) { .history { width: calc(100% * 38 / 25); } }
-  @container consistency (max-width: 444px) { .history { width: 200%; } }
-  @container consistency (max-width: 320px) { .history { width: calc(100% * 38 / 15); } }
   .durations button { padding: 9px 13px; }
 }
 @media (max-width: 360px) {

@@ -1,24 +1,42 @@
 'use client';
 
-import { memo, useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Check, PenLine, X } from 'lucide-react';
-import { METERS, dayScore, dayKey, scoreColor, type DayEntry, type MeterKey, type Meters } from '@/lib/days';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Check, ChevronLeft, ChevronRight, PenLine, X } from 'lucide-react';
+import { METERS, dayScore, scoreColor, type DayEntry, type MeterKey, type Meters } from '@/lib/days';
 import TodayBox from './today-box';
 import Meter from './meter';
 import DayTooltip from './day-tooltip';
+import { Heatmap, WEEKS } from './planner/heatmap';
+import { moveDay, onDay } from './planner/agenda-model';
+import s from './days-view.module.css';
 
 const LOCAL_LOG = 'days-widget-demo';
-const BG = '#07070b';
+const PAGE = WEEKS * 7;
 type DayPatch = { meters?: Meters; note?: string };
 
-/**
- * A daily self-evaluation log: a GitHub-style grid of past days (hover one for its meters and note),
- * ending in one big box for today that fills with the average of today's meters.
- * Clicking a past day opens it in the box; its edits are staged over a ghost of what was saved
- * and only written once confirmed. Clicking today's dot goes back to today.
- * Pass ?key=<DAYS_KEY> once; it is remembered in localStorage.
- */
+// The guest example uses generated scores, never entries from the private log.
+function sampleLog(today: string): DayEntry[] {
+  const entries: DayEntry[] = [];
+  for (let n = 0; n < 175; n++) {
+    if (n % 23 === 6 || n % 31 === 15 || n === 47) continue;
+    const meters: Meters = {};
+    const base = 56 + 15 * Math.sin(n / 8) + 18 * Math.cos(n * 1.31);
+    METERS.forEach(({ key }, i) => {
+      if (key === 'extra' && n % 3 !== 0) return;
+      meters[key] = Math.round(Math.max(1, Math.min(100, base + 16 * Math.sin(n * 2.88 + i * 1.9))));
+    });
+    entries.push({ date: moveDay(today, -n), meters, score: dayScore(meters), note: null });
+  }
+  return entries;
+}
+
+function cellColor(score: number) {
+  return 'color-mix(in srgb, ' + scoreColor(score) + ' 76%, #f0e7ff)';
+}
+
+const dateLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
+
 function DaysView({ accessKey, todayKey }: { accessKey: string; todayKey: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -37,18 +55,18 @@ function DaysView({ accessKey, todayKey }: { accessKey: string; todayKey: string
   // A past day's unsaved edits; they only reach the server through the overwrite confirm
   const [staged, setStaged] = useState<Meters>({});
 
-  const today = new Date(todayKey + 'T12:00:00');
+  const [page, setPage] = useState(0);
   const day = selected ?? todayKey;
   const isPast = day !== todayKey;
   const entry = days[day];
   const note = noteDraft ?? entry?.note ?? '';
-  const [yr, mo, dd] = day.split('-').map(Number);
-  const dayDate = new Date(yr, mo - 1, dd);
+  const dayDate = onDay(day);
 
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
       setSelected(null);
+      setPage(0);
       setStaged({});
       setDraft(null);
       setNote(undefined);
@@ -60,7 +78,8 @@ function DaysView({ accessKey, todayKey }: { accessKey: string; todayKey: string
         if (!r.ok) throw Error();
         entries = await r.json();
       } else {
-        entries = JSON.parse(localStorage.getItem(LOCAL_LOG) || '[]');
+        const local = localStorage.getItem(LOCAL_LOG);
+        entries = local ? JSON.parse(local) : sampleLog(todayKey);
       }
       if (controller.signal.aborted) return;
       const loaded = Object.fromEntries(entries.map(d => [d.date, d]));
@@ -152,12 +171,14 @@ function DaysView({ accessKey, todayKey }: { accessKey: string; todayKey: string
     setPulse(Date.now());
   };
 
-  const open = (date: string) => {
+  const open = useCallback((date: string) => {
+    if (!ready || date === day) return;
     setSelected(date === todayKey ? null : date);
     setStaged({});
     setDraft(null);
     setNote(undefined);
-  };
+    setTip(null);
+  }, [day, todayKey, ready]);
 
   const noteChanged = isPast && note.trim() !== (entry?.note ?? '');
   const pending = Object.keys(staged).length > 0 || noteChanged;
@@ -174,198 +195,111 @@ function DaysView({ accessKey, todayKey }: { accessKey: string; todayKey: string
   // On a past day, what was saved stays visible as a ghost while it's being changed
   const ghostScore = isPast && (pending || draft) && entry?.score !== value ? entry?.score ?? null : null;
 
-  const small = width < 550;
-  // Today and its meters are the centerpiece: a big box and fat pills that are easy to grab
-  const todaySize = small ? 124 : 168;
-  const pillWidth = small ? Math.min(38, Math.floor((width-54)/5)) : 42;
-  const pillGap = small ? 10 : 14;
-  // The history grid sits underneath as a smaller strip
-  const cell = small ? 10 : 12;
-  const gap = 3;
-  const weeks = Math.max(4, Math.min(53, Math.floor((Math.min(width - 12, 900) + gap) / (cell + gap))));
+  const through = moveDay(todayKey, -page * PAGE);
+  const first = moveDay(through, 1 - PAGE);
+  const earlier = !page || Object.keys(days).some(date => date < first);
+  const title = page
+    ? monthLabel.format(onDay(first)) + ' – ' + monthLabel.format(onDay(through))
+    : 'Days, last ' + WEEKS + ' weeks';
 
-  // Columns are weeks (Sunday on top); the last column is this week, ending with today
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() - 7 * (weeks - 1));
-  const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const columns = Array.from({ length: weeks }, (_, c) =>
-    Array.from({ length: 7 }, (_, r) => {
-      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + c * 7 + r);
-      return d <= midnight ? dayKey(d) : null;
-    }),
-  );
+  const describe = useCallback((date: string) => {
+    const entry = days[date];
+    return {
+      detail: entry?.score ? entry.score + '/100' : entry?.note ? 'Note' : 'No rating',
+      color: entry?.score ? cellColor(entry.score) : undefined,
+    };
+  }, [days]);
 
-  // Month names sit over the first week of each month, GitHub-style; a label crowded by the next is dropped
-  const months = columns
-    .map((_, c) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + c * 7))
-    .map((d, c, all) => (c === 0 || d.getMonth() !== all[c - 1].getMonth() ? { c, d } : null))
-    .filter((m): m is { c: number; d: Date } => m !== null)
-    .filter((m, i, all) => !all[i + 1] || all[i + 1].c - m.c >= 3);
-
-  const showTip = (date: string, el: HTMLElement) => {
+  const showTip = useCallback((date: string, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const x = Math.min(window.innerWidth - 130, Math.max(130, r.left + r.width / 2));
     setTip({ date, x, y: r.top });
-  };
-
-  useEffect(() => {
-    const dismiss = () => setTip(null);
-    window.addEventListener('scroll', dismiss, { passive: true });
-    return () => window.removeEventListener('scroll', dismiss);
   }, []);
+  const hideTip = useCallback(() => setTip(null), []);
+  useEffect(() => {
+    window.addEventListener('scroll', hideTip, { passive: true });
+    return () => window.removeEventListener('scroll', hideTip);
+  }, [hideTip]);
+
+  const pager = useMemo(() => (
+    <div className={s.period}>
+      <button aria-label="Earlier weeks" title="Earlier weeks" disabled={!earlier} onClick={() => setPage(page + 1)}>
+        <ChevronLeft size={16}/>
+      </button>
+      <button aria-label="Later weeks" title="Later weeks" disabled={page === 0} onClick={() => setPage(page - 1)}>
+        <ChevronRight size={16}/>
+      </button>
+    </div>
+  ), [earlier, page]);
+
+  const todaySize = Math.min(142, Math.round(width * .29));
+  const pillWidth = Math.min(46, Math.floor(width * .106));
+  const pillHeight = Math.min(120, Math.max(64, Math.round(width * .22)));
 
   const meters = METERS.map((m) => (
     <Meter
       key={m.key}
       meter={!accessKey && m.key === 'social' ? { ...m, description: 'Time with friends and family' } : m}
       width={pillWidth}
-      height={small ? 120 : todaySize - 26}
+      height={pillHeight}
       value={liveMeters[m.key] ?? null}
       ghost={isPast && liveMeters[m.key] !== entry?.meters[m.key] ? entry?.meters[m.key] ?? null : null}
       editable={ready}
-      onDraft={(v) => setDraft({ key: m.key, value: v })}
+      onDraft={(v) => setDraft(v === null ? null : { key: m.key, value: v })}
       onCommit={(v) => commitMeter(m.key, v)}
     />
   ));
 
-  const noteInput = ready && (
-    <label
-      className="flex w-full max-w-sm items-center gap-2 rounded-xl border bg-white/[0.04] px-3 py-2 transition-colors focus-within:bg-white/[0.07]"
-      style={{ borderColor: value ? scoreColor(value, 0.4) : 'rgba(255, 255, 255, 0.14)' }}
-    >
-      <PenLine size={13} className="shrink-0 text-white/45" />
-      <input
-        value={note}
-        maxLength={280}
-        placeholder={isPast ? 'One line about this day' : 'One line about today'}
-        onChange={(e) => setNote(e.target.value)}
-        onBlur={() => {
-          if (isPast) return;
-          if (noteDraft !== undefined && note.trim() !== (entry?.note ?? '')) save(todayKey, { note });
-          setNote(undefined);
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        className="w-full bg-transparent text-sm text-white/85 outline-none placeholder:text-white/30"
-      />
-    </label>
-  );
-
   return (
-    <section id="days" className="widget log-widget"
-      style={{
-        backgroundColor: BG,
-        backgroundImage: value
-          ? `radial-gradient(ellipse at 50% 40%, ${scoreColor(value, 0.06 + value / 900)}, transparent 60%)`
-          : undefined,
-      }}
-      onClick={() => setTip(null)}
-    >
-      <div className="flex items-center justify-between mb-5">
-        <h2>Days</h2>
-        {isPast && <button onClick={() => open(todayKey)} className="text-white/70">Back to today</button>}
-      </div>
-      {error && <p role="alert" className="mb-3 text-center">{error}{' '}
-        {ready && <button className="underline" onClick={() => {
-          if (!inFlight.current) unsaved.current.forEach((_, date) => enqueue(date, {}));
-        }}>Retry</button>}
-      </p>}
-      <div ref={wrapRef} className="w-full flex flex-col items-center gap-6">
-        {width > 0 && (
-          <>
-            <div className="flex max-w-full flex-col items-center gap-5">
-              <div className={`flex items-end ${small ? 'flex-col items-center gap-5' : 'gap-9'}`}>
-                <TodayBox size={todaySize} date={dayDate} value={value} ghost={ghostScore} editable={ready && !isPast} pulse={pulse} />
-                <div className="day-meters flex" style={{ gap: pillGap }}>{meters}</div>
-              </div>
-              {noteInput}
-              {isPast && pending && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] py-1.5 pl-4 pr-1.5 text-sm text-white/70"
-                >
-                  Overwrite {dayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}?
-                  <button
-                    aria-label="Discard changes"
-                    onClick={() => { setStaged({}); setNote(undefined); }}
-                    className="rounded-lg p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white/80"
-                  >
-                    <X size={15} />
-                  </button>
-                  <button
-                    onClick={confirmOverwrite}
-                    className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-white transition-colors hover:brightness-110"
-                    style={{ background: value ? scoreColor(value, 0.85) : 'rgba(255, 255, 255, 0.15)' }}
-                  >
-                    <Check size={15} /> Overwrite
-                  </button>
-                </motion.div>
-              )}
+    <section id="days" aria-label="Days" className={s.row}
+      style={{ '--selected-color': value ? cellColor(value) : undefined } as CSSProperties}>
+      <Heatmap key={through} id="day-scores" title={title} through={through}
+        selected={day} describe={describe} onHover={showTip} onLeave={hideTip} onSelect={open} controls={pager}/>
+      <div className={`widget ${s.editor}`} ref={wrapRef}
+        style={{ '--glow': value ? scoreColor(value, .16) : undefined } as CSSProperties}>
+        <header className={s.head}>
+          <h2>{isPast ? dateLabel.format(dayDate) : 'Today'}</h2>
+          {isPast && pending ? (
+            <div className={s.confirm}>
+              <button aria-label="Discard changes" onClick={() => { setStaged({}); setNote(undefined); }}>
+                <X size={16}/>
+              </button>
+              <button onClick={confirmOverwrite}><Check size={15}/>Overwrite</button>
             </div>
-            <div className="flex flex-col" style={{ gap: gap * 2 }}>
-              <div className="relative h-3 text-[10px] leading-3 text-white/30 select-none">
-                {months.map(({ c, d }) => (
-                  <span key={c} className="absolute" style={{ left: c * (cell + gap) }}>
-                    {d.toLocaleString('en-US', { month: 'short' })}
-                  </span>
-                ))}
-              </div>
-              <div className="day-history flex" style={{ gap }}>
-                {columns.map((col, c) => (
-                  <div key={c} className="flex flex-col" style={{ gap }}>
-                    {col.map((date, r) => {
-                      if (!date) return <div key={r} style={{ width: cell, height: cell }} />;
-                      // The open day's dot follows the meters live and wears a ring, tying the grid to the box above
-                      const isOpen = date === day;
-                      const score = isOpen ? value : days[date]?.score;
-                      return (
-                        <button
-                          aria-label={`Open ${date}`}
-                          aria-pressed={isOpen}
-                          tabIndex={isOpen ? 0 : -1}
-                          key={date}
-                          onKeyDown={(e) => {
-                            const delta = { ArrowLeft:-7, ArrowRight:7, ArrowUp:-1, ArrowDown:1 }[e.key];
-                            if (!delta) return;
-                            e.preventDefault();
-                            const buttons = e.currentTarget.closest('.day-history')?.querySelectorAll('button');
-                            const next = buttons?.[c * 7 + r + delta];
-                            if (next) {
-                              next.focus();
-                              showTip(next.dataset.date!, next);
-                            }
-                          }}
-                          data-date={date}
-                          onBlur={() => setTip(null)}
-                          onPointerEnter={(e) => showTip(date, e.currentTarget)}
-                          onPointerLeave={() => setTip(null)}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            showTip(date, e.currentTarget);
-                            if (ready) open(date);
-                          }}
-                          style={{
-                            animationDelay: `${(weeks - c) * 14 + r * 10}ms`,
-                            width: cell,
-                            height: cell,
-                            borderRadius: cell * 0.3,
-                            cursor: ready ? 'pointer' : undefined,
-                            background: score ? scoreColor(score) : 'rgba(255, 255, 255, 0.05)',
-                            boxShadow: [
-                              score ? `0 0 ${score / 12}px ${scoreColor(score, 0.45)}` : '',
-                              isOpen ? `0 0 0 1.5px ${BG}, 0 0 0 2.5px rgba(255, 255, 255, 0.7)` : '',
-                            ].filter(Boolean).join(', ') || undefined,
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
+          ) : isPast || page !== 0 ? (
+            <button className={s.today} aria-label="Back to today" onClick={() => { setPage(0); open(todayKey); }}>
+              Back to today
+            </button>
+          ) : value && (
+            <span className={s.score}><i/>{value}<span>/100</span></span>
+          )}
+        </header>
+        <div className={s.rating}>
+          {width > 0 && <>
+            <TodayBox size={todaySize} date={dayDate} value={value} ghost={ghostScore}
+              editable={ready && !isPast} pulse={pulse}/>
+            <div className={s.meters}>{meters}</div>
+          </>}
+        </div>
+        {ready && <label className={s.note}>
+          <PenLine size={14}/>
+          <input value={note} maxLength={280} aria-label="Day note"
+            placeholder={isPast ? 'One line about this day' : 'One line about today'}
+            onChange={e => setNote(e.target.value)}
+            onBlur={() => {
+              if (isPast) return;
+              if (noteDraft !== undefined && note.trim() !== (entry?.note ?? '')) save(todayKey, { note });
+              setNote(undefined);
+            }}
+            onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}/>
+        </label>}
+        {error && <p role="alert">{error}{' '}
+          {ready && <button className="underline" onClick={() => {
+            if (!inFlight.current) unsaved.current.forEach((_, date) => enqueue(date, {}));
+          }}>Retry</button>}
+        </p>}
       </div>
-      {tip && <DayTooltip date={tip.date} entry={days[tip.date]} x={tip.x} y={tip.y} />}
+      {tip && days[tip.date] && <DayTooltip date={tip.date} entry={days[tip.date]} x={tip.x} y={tip.y}/>}
     </section>
   );
 }

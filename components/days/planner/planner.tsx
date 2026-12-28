@@ -22,7 +22,8 @@ const navigation: Action[] = [
 ];
 const actions: Action[] = [
   ['task','Priority',ClipboardCheck], ['event','Event',CalendarDays], ['habit','Habit',Sprout], ['goal','Goal',Target],
-  ['journal','Journal',NotebookPen], ['book','Book',BookOpen], ['expense','Expense',Wallet], ['vision','Vision board',Picture], ['note','Note',StickyNote],
+  ['journal','Journal',NotebookPen], ['days','Day rating',History], ['book','Book',BookOpen],
+  ['expense','Expense',Wallet], ['vision','Vision board',Picture], ['note','Note',StickyNote],
 ];
 const widgets: Action[] = [
   ['habits','Habits',Sprout], ['water','Water',Droplets], ['mood','Mood',Smile],
@@ -93,7 +94,7 @@ function Options() {
   if (panel==='widgets'||panel==='add') return <Modal title={panel==='add'?'Add to your planner':'Widgets'}>
     <div className="quick-options">
       {(panel==='add'?actions:widgets).map(([id,title,Icon])=><button key={id} onClick={()=>{
-        if (panel==='add') open(id); else {close();requestAnimationFrame(()=>jump(id));}
+        if (panel==='add' && id!=='days') open(id); else {close();requestAnimationFrame(()=>jump(id));}
       }}><Icon size={18}/>{title}</button>)}
     </div>
   </Modal>;

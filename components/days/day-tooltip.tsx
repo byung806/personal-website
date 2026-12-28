@@ -15,7 +15,7 @@ export default function DayTooltip({ date, entry, x, y }: Props) {
   return createPortal(
     <div
       className="pointer-events-none fixed z-[60] max-w-[240px] rounded-xl border border-white/10 bg-[#111118]/95 px-3 py-2 text-[11px] text-white/75 shadow-xl backdrop-blur"
-      style={{ left: x, top: y, transform: 'translate(-50%, calc(-100% - 10px))' }}
+      style={{ left: x, top: y, transform: y < 200 ? 'translate(-50%, 32px)' : 'translate(-50%, calc(-100% - 10px))' }}
     >
       <div className="flex items-center gap-2 whitespace-nowrap">
         {entry?.score && (
@@ -39,7 +39,7 @@ export default function DayTooltip({ date, entry, x, y }: Props) {
           })}
         </div>
       )}
-      {entry?.note && <p className="mt-2 leading-snug text-white/60">{entry.note}</p>}
+      {entry?.note && <p className="mt-2 break-words leading-snug text-white/60">{entry.note}</p>}
     </div>,
     document.body,
   );

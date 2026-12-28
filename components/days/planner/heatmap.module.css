@@ -1,0 +1,43 @@
+.map {
+  container: heatmap / inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+.head { position: relative; display: flex; align-items: center; gap: 8px; }
+.head h2 { margin-right: auto; }
+.head output { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Start at the newest day. The same number of columns fit on each card as the screen narrows. */
+.weeks { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.history {
+  display: grid;
+  aspect-ratio: 38 / 7;
+  grid-template-columns: repeat(38, minmax(0, 1fr));
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  grid-auto-flow: column;
+}
+.history button { position: relative; min-width: 0; min-height: 0; outline-offset: -2px; }
+.history button::after {
+  content: '';
+  position: absolute;
+  inset: clamp(1px, .15cqw, 2px);
+  background: var(--cell, #ffffff0d);
+  border-radius: 17%;
+  transition: background .22s, box-shadow .15s;
+}
+.history button[data-active=true]::after { box-shadow: inset 0 0 0 1.5px white; }
+.history button[aria-pressed=true]::after {
+  background: var(--selected-color, var(--cell, #ffffff0d));
+  box-shadow: inset 0 0 0 1.5px white, inset 0 0 0 2.5px #26253866;
+  transition-duration: .07s;
+}
+@container heatmap (max-width: 510px) {
+  .head:has(output) h2 { opacity: 0; }
+  .head output { position: absolute; inset-inline-start: 0; }
+}
+@media (max-width: 900px) {
+  @container heatmap (max-width: 600px) { .history { width: calc(100% * 38 / 25); } }
+  @container heatmap (max-width: 444px) { .history { width: 200%; } }
+  @container heatmap (max-width: 320px) { .history { width: calc(100% * 38 / 15); } }
+}
