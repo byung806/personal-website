@@ -403,3 +403,8 @@ body:has(.hero[data-flown]) .pill { animation: hero-words .5s var(--ease-out) .1
 .globes-open { position: absolute; left: 50%; top: 45%; width: min(48svh, 74vw); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; outline: none; }
 .globes-open:focus-visible { box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(20, 16, 40, .35); }
 .globes-hint { position: absolute; left: 0; right: 0; bottom: calc(max(1.5rem, 6svh) + 2.75rem); text-align: center; font: 450 16px/1.3 var(--font-sans); color: rgba(255, 255, 255, .92); pointer-events: none; text-shadow: 0 1px 8px rgba(20, 10, 30, .3); }
+
+/* /play/light: the one line that says what to try next */
+.light-hint { animation: light-hint .6s ease-out both; }
+@keyframes light-hint { from { opacity: 0; transform: translateY(4px); } to { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .light-hint { animation: none; opacity: .8; } }

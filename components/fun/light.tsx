@@ -2,12 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { play, type Meter } from '@/lib/white/play';
+import type { Step } from '@/lib/white/you';
 
 /**
- * A film made of white dust that turns into a game when you press it: hold to draw the squares in, let go to burst,
- * and every square a bloom touches blooms too. The drawing and the rules are in lib/white; this is only the page.
+ * A mirror made of white dust: step in and you are the light. Close a hand and you wind into it, open it and you burst.
+ * Without a camera, pressing starts a small game instead. The drawing and the rules are in lib/white; this is only the
+ * page. The camera's picture is read on this device and never sent anywhere.
  * After "White Figure" by terne. Anatomy: BodyParts3D, © The Database Center for Life Science, CC BY 4.0.
  */
+
+const HINTS: Record<NonNullable<Step>, string> = { show: 'step into view', close: 'close your fist', open: 'now open it', both: 'hold up both hands' };
 
 // a rising pentatonic, so a long chain climbs into a tune
 const STEPS = [0, 2, 4, 7, 9];
@@ -31,8 +35,10 @@ function speaker() {
 export default function Light({ live = true }: { live?: boolean }) {
   const stage = useRef<HTMLDivElement>(null), game = useRef<ReturnType<typeof play>>(), voice = useRef<ReturnType<typeof speaker>>(), loud = useRef(false);
   const [meter, setMeter] = useState<Meter | null>(null), [learnt, setLearnt] = useState(false), [sound, setSound] = useState(false), [failed, setFailed] = useState(false);
+  const [camera, setCamera] = useState<'off' | 'asking' | 'loading' | 'on' | 'none'>('off'), [step, setStep] = useState<Step>(null), here = useRef(true);
 
   useEffect(() => {
+    here.current = true;
     // a fresh canvas every time: a disposed one can't draw again
     const canvas = document.createElement('canvas');
     canvas.className = 'absolute inset-0 h-full w-full touch-none select-none outline-none [-webkit-touch-callout:none]';
@@ -41,11 +47,11 @@ export default function Light({ live = true }: { live?: boolean }) {
     stage.current!.prepend(canvas);
     try {
       game.current = play(canvas, {
-        onMeter: setMeter, onBurst: () => setLearnt(true), still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        onMeter: setMeter, onStep: (s) => { setCamera('on'); setStep(s); }, onBurst: () => setLearnt(true), still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         sound: { note: (n) => { if (loud.current) voice.current?.note(n); }, burst: (c) => { if (loud.current) voice.current?.burst(c); } },
       });
     } catch { setFailed(true); }
-    return () => { game.current?.stop(); game.current = undefined; canvas.remove(); };
+    return () => { here.current = false; game.current?.stop(); game.current = undefined; canvas.remove(); };
   }, []);
   useEffect(() => { game.current?.live(live); if (live) stage.current?.querySelector('canvas')?.focus({ preventScroll: true }); }, [live]);
   useEffect(() => () => { voice.current?.ctx.close(); }, []);
@@ -57,12 +63,33 @@ export default function Light({ live = true }: { live?: boolean }) {
     setSound(!sound);
     stage.current?.querySelector('canvas')?.focus({ preventScroll: true });
   };
-  const hint = failed ? 'This one needs WebGL 2.' : learnt ? '' : meter ? 'hold, then let go' : 'press';
+  const enter = async () => {
+    setCamera('asking');
+    let stream: MediaStream | undefined;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } });
+      if (!here.current) throw new Error('left');
+      setCamera('loading');
+      game.current?.leave();
+      const video = Object.assign(document.createElement('video'), { srcObject: stream, muted: true, playsInline: true });
+      await video.play();
+      const { Mirror } = await import('@/lib/white/mirror'), mirror = await Mirror.open(video);
+      if (here.current && game.current) game.current.meet(mirror); else mirror.close();
+    } catch (why) {
+      console.warn('Light: no mirror.', why);
+      stream?.getTracks().forEach((t) => t.stop());
+      if (!here.current) return;
+      setCamera('none');
+      game.current?.back();
+    }
+  };
+  const waiting = !failed && !meter && (camera === 'off' || camera === 'asking');
+  const hint = failed ? 'This one needs WebGL 2.' : camera === 'on' ? (step ? HINTS[step] : '') : meter ? (learnt ? '' : 'hold, then let go') : camera === 'none' ? 'No camera. Press anywhere to play by hand.' : '';
 
   return (
     <div ref={stage} className="relative h-[100svh] w-full overflow-hidden bg-black text-[13px] text-white">
       <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.75rem,env(safe-area-inset-bottom))] flex h-5 items-center justify-center">
-        <p className={`absolute transition-opacity duration-700 ${hint ? 'opacity-60' : 'opacity-0'}`}>{hint}</p>
+        <p key={hint} role="status" className="light-hint absolute text-[15px]">{hint}</p>
         {learnt && meter && (
           <div role="img" aria-label={`${meter.lit} lit, ${meter.need} needed`} className="flex gap-[5px]">
             {Array.from({ length: meter.need }, (_, i) => (
@@ -71,10 +98,16 @@ export default function Light({ live = true }: { live?: boolean }) {
           </div>
         )}
       </div>
-      <button type="button" aria-pressed={sound} onClick={toggle} className={`absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 px-3 py-3 leading-5 transition-opacity hover:opacity-100 focus-visible:underline focus-visible:outline-none ${sound ? 'opacity-90' : 'opacity-40'}`}>
+      <div className={`absolute inset-x-0 bottom-[max(1.75rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-4 transition-opacity duration-500 ${waiting ? 'opacity-100' : 'pointer-events-none invisible opacity-0 [transition-property:opacity,visibility]'}`}>
+        <button type="button" onClick={enter} disabled={camera === 'asking'} className="h-12 border border-white/80 px-7 text-[15px] transition-[background-color,color,scale] duration-150 hover:bg-white hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white active:scale-[0.96] disabled:border-white/40 disabled:bg-transparent disabled:text-white/60">
+          {camera === 'asking' ? 'Allow the camera' : 'Step in'}
+        </button>
+        <p className="max-w-[17rem] text-balance text-center leading-[1.45] text-white/60">Uses your camera. The picture never leaves this device.<br />No camera? Press anywhere.</p>
+      </div>
+      <button type="button" aria-pressed={sound} onClick={toggle} className={`absolute left-3 top-[max(1rem,env(safe-area-inset-top))] px-3 py-3 leading-5 transition-opacity hover:opacity-100 focus-visible:underline focus-visible:outline-none ${sound ? 'opacity-90' : 'opacity-40'}`}>
         sound
       </button>
-      <p className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 hidden px-3 py-3 leading-5 opacity-40 sm:block">
+      <p className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 hidden px-3 py-3 leading-5 opacity-40 md:block">
         after <a href="https://www.instagram.com/reel/DhksokquSJ3/" target="_blank" rel="noreferrer" className="hover:underline">White Figure by terne</a>
       </p>
     </div>

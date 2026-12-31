@@ -495,3 +495,28 @@ vec3 at(int id, float t, out float light) {
     at: (t) => { const list = o.list(t); return { ...slots('uMote', o.max, list.map((m) => [...m.at, m.light]), [0, 0, 99, 0]), ...slots('uGo', o.max, list.map((m) => m.velocity), [0, 0, 0]), uTail: o.tail ?? 1.6, uShutter: 1 / 60, uSize: 0.9 }; },
   };
 }
+
+/** Living threads held between pairs of points: they sag, sway and hum, and shine as the ends come together. */
+export function strings(o: { max: number; pairs: () => [Vec3, Vec3][]; light: Dynamic<number>; ply?: number }): Layer {
+  const ply = o.ply ?? 7;
+  return {
+    kind: 'line', count: o.max * ply, pieces: 80,
+    glsl: `
+uniform vec3 uA[${o.max}], uB[${o.max}];
+vec3 at(int id, float u, float t, out float light) {
+  int k = id / ${ply}; vec3 a = uA[k], b = uB[k], d = b - a; float len = length(d) + 1e-4, held = sin(u * 3.14159), own = rnd(id, 1);
+  vec3 dir = d / len, side = normalize(cross(dir, vec3(0.11, 0.17, 1.0))), up = cross(side, dir);
+  float turns = u * (5.0 + 3.0 * own) * TAU * min(1.0, len) + float(id) * 2.4 + t * (1.0 + own), tight = 1.0 / (0.6 + len);
+  vec3 p = a + d * u + (side * cos(turns) + up * sin(turns)) * (0.008 + 0.03 * own) * held + flow(a * 0.5 + vec3(u * 2.0, own * 3.0, t * 0.3), t * 0.9) * 0.07 * held * min(len, 1.0);
+  p.y -= held * 0.05 * len * (0.4 + own);
+  float run = fract(u - t * (0.35 + 0.4 * own) - own * 7.0); // sparks travelling along
+  light = (0.16 + 0.22 * own) * tight * 1.4 + 1.3 * exp(-run * 26.0) * tight; gSize = 0.7;
+  return len > 0.001 ? p : vec3(0.0, 0.0, 99.0);
+}`,
+    at: (t) => {
+      const pairs = o.pairs(), light = read(o.light, t);
+      if (!pairs.length || light <= 0) return null;
+      return { ...slots('uA', o.max, pairs.map((p) => p[0]), [0, 0, 99]), ...slots('uB', o.max, pairs.map((p) => p[1]), [0, 0, 99]), uLight: light };
+    },
+  };
+}

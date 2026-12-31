@@ -1,7 +1,12 @@
-/** Runs the light on a canvas: the film loops until someone presses, then it is a game, then the film's ending. */
+/**
+ * Runs the light on a canvas. A drop falls and becomes a person, who waits. Step in with a camera and the film plays
+ * while it loads, then the person is you. Or press, and it is a game that ends the way it began.
+ */
 import { Chain, FULL, MAX, ROUNDS, SLIPS, type Input } from './chain';
+import type { Mirror } from './mirror';
+import { You, type Step } from './you';
 import { White, type Camera, type Field, type Frame, type Layer, type Vec3 } from './engine';
-import { DURATION, figureScene } from './figure-scene';
+import { figureScene } from './figure-scene';
 import { blooms, core, ease, frames, haze, inflow, links, motes, wake } from './layers';
 
 export type Meter = { need: number; lit: number; round: number };
@@ -11,6 +16,8 @@ export type Options = {
   onMeter?: (meter: Meter | null) => void;
   /** The first burst has happened: the hint can go. */
   onBurst?: () => void;
+  /** With the camera on: what to try next. */
+  onStep?: (step: Step) => void;
   sound?: Sound;
   /** Reduced motion: the film rests on the person in the rain. */
   still?: boolean;
@@ -19,12 +26,14 @@ export type Options = {
 const REST: Camera = { eye: [0, 0.03, 4], at: [0, 0, 0] };
 /** Where the film's point of light hangs, and the moment it does. */
 const POINT: Vec3 = [0.01, -0.02, 0], AT_POINT = 8.45, SWALLOW = 0.55, IDLE = 25;
+/** The film opens on the falling drop, waits on the person, and leaves with them. Time thickens in the first weave until the camera is ready. */
+const OPEN = 11.95, WAIT = 13.95, LEAVE = 0.42, THICK = 4.3;
 /** Pixel ratio and share of the dust, from best to lightest. */
 const LEVELS: [ratio: number, quality: number][] = [[1.5, 1], [1.15, 0.75], [0.85, 0.5], [0.65, 0.3]];
 
 export function play(canvas: HTMLCanvasElement, o: Options = {}) {
   const white = new White(canvas), film = figureScene();
-  let mode: 'film' | 'swallow' | 'game' = 'film', t = o.still ? 13.9 : 0, clock = 0, since = 0, last = 0, raf = 0, live = false, gone = false;
+  let mode: 'film' | 'swallow' | 'game' | 'you' = 'film', t = o.still ? WAIT : OPEN, leaving = false, you: You | null = null, mirror: Mirror | null = null, step: Step | undefined, clock = 0, since = 0, last = 0, raf = 0, live = false, gone = false;
   let game: Chain | null = null, level = 0, slow = 0, frame_ = 0, pace = 0.016, before = 0, settled = false, moved = -1, meter = '', keys = new Set<string>();
   const input: Input = { x: 0, y: 0, down: false }, mouth = { x: 0, y: 0 };
 
@@ -65,7 +74,14 @@ export function play(canvas: HTMLCanvasElement, o: Options = {}) {
     game.now = game.since = game.newest = clock;
     mode = 'game';
   };
-  const toFilm = (at: number) => { mode = 'film'; t = at; game = null; };
+  const toFilm = (at: number) => { mode = 'film'; t = at; game = null; leaving = false; };
+  const screen = () => ({ x: canvas.width / 1080 / white.scale, y: canvas.height / 1080 / white.scale });
+  const meet = () => {
+    mode = 'you'; game = null;
+    you = new You(mirror!, screen, clock, { burst: (c) => o.sound?.burst(c) });
+    white.prepare(you.layers);
+    you.explode(POINT);
+  };
 
   function draw(dt: number) {
     clock += dt;
@@ -76,23 +92,33 @@ export function play(canvas: HTMLCanvasElement, o: Options = {}) {
       moved = clock;
     }
     let shown: Frame;
-    if (mode === 'game') {
+    if (mode === 'you') {
+      const y = you!;
+      y.update(clock, dt, input.down ? input : null);
+      // the room turns a little, so you have depth
+      const sway = 0.09 * Math.sin(clock * 0.5);
+      white.render(clock, { camera: { eye: [Math.sin(sway) * 4, 0.03, Math.cos(sway) * 4], at: [0, 0, 0] }, clock, layers: y.layers, field: y.field });
+      if (y.step !== step) { step = y.step; o.onStep?.(step); }
+    } else if (mode === 'game') {
       G().half = half();
       G().step(dt, input);
       const g = G(), k = gathering(), field: Field = k > 0 ? { pull: { at: POINT, amount: k ** 2.2 * 0.98, swirl: -1.6 } } : {};
       shown = { camera: REST, clock, layers, field };
       white.render(clock, shown);
-      if (g.phase === 'done') toFilm(o.still ? 13.9 : AT_POINT);
-      else if (g.phase === 'aim' && g.held === 0 && clock - Math.max(moved, g.since) > IDLE) toFilm(o.still ? 13.9 : 0);
+      if (g.phase === 'done') toFilm(o.still ? WAIT : AT_POINT);
+      else if (g.phase === 'aim' && g.held === 0 && clock - Math.max(moved, g.since) > IDLE) toFilm(o.still ? WAIT : OPEN);
     } else {
       const k = mode === 'swallow' ? Math.min(1, (clock - since) / SWALLOW) : 0;
-      if (!o.still) t = (t + dt * (1 - 0.8 * k)) % DURATION;
+      if (!o.still) t += dt * (1 - 0.8 * k) * (leaving && !mirror && t < 9 ? Math.min(1, Math.max(0.03, 1 - (t - THICK) / 0.8)) : 1);
+      t = Math.min(t, WAIT);
       shown = film.frame(t, clock);
+      // the camera is ready: whatever is on screen goes into the point you come out of
+      if (mirror && mode === 'film' && (t > 1.3 && t < 9 || o.still)) { mode = 'swallow'; since = clock; mouth.x = POINT[0]; mouth.y = POINT[1]; }
       const c = shown.camera.at, there = (p: { x: number; y: number }): Vec3 => [c[0] + p.x, c[1] + p.y, 0];
       if (mode === 'swallow') shown.field = { pull: { at: there(mouth), amount: k ** 2 * 0.98, swirl: -1.6 } };
       else if (moved >= 0) shown.field = { ...shown.field, touch: { at: there(input), radius: 0.24, push: 0.09 * Math.exp(-(clock - moved) * 1.2) } };
       white.render(t, shown);
-      if (k >= 1) start();
+      if (k >= 1) { if (mirror) meet(); else start(); }
     }
     tell();
   }
@@ -127,7 +153,7 @@ export function play(canvas: HTMLCanvasElement, o: Options = {}) {
   };
   const press = () => {
     input.down = true; moved = clock;
-    if (mode !== 'film') return;
+    if (mode !== 'film' || leaving) return;
     mode = 'swallow'; since = clock; mouth.x = input.x; mouth.y = input.y;
   };
   const down = (e: PointerEvent) => { if (e.button) return; place(e); canvas.setPointerCapture(e.pointerId); press(); };
@@ -153,6 +179,12 @@ export function play(canvas: HTMLCanvasElement, o: Options = {}) {
   return {
     /** Only runs while live. */
     live(on: boolean) { live = on; run(); },
+    /** The person leaves, and the film covers the wait for the camera. `back` if there is none after all. */
+    leave() { if (mode === 'film') { leaving = true; if (!o.still) t = LEAVE; } },
+    back() { toFilm(o.still ? WAIT : OPEN); },
+    /** The camera is ready. */
+    meet(m: Mirror) { mirror = m; },
+    get you() { return you; },
     /** For tests and recordings. */
     get state() { return { mode, t, clock, level, round: game?.round, phase: game?.phase, lit: game?.lit, need: game?.need, squares: game?.squares, blooms: game?.blooms.length }; },
     advance: draw, input, press, release: up, jump(round: number) { if (game) { game.round = Math.min(round, ROUNDS.length - 1); } },
@@ -160,6 +192,7 @@ export function play(canvas: HTMLCanvasElement, o: Options = {}) {
       gone = true; run(); watch.disconnect();
       window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', up); document.removeEventListener('visibilitychange', run);
       canvas.removeEventListener('pointermove', place); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); canvas.removeEventListener('webglcontextlost', lost);
+      mirror?.close();
       white.dispose();
     },
   };

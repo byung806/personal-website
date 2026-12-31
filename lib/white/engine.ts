@@ -7,7 +7,7 @@
  * There is no simulation. A layer is a formula for where grain `id` is at time `t`, so any frame can be drawn on its
  * own, in any order, and always comes out the same. That is what lets a page play it live and a video renderer step it.
  *
- * No dependencies: WebGL2 and a canvas. See README.md in this folder.
+ * No dependencies here: WebGL2 and a canvas. See README.md in this folder.
  */
 import { DUST, LINE, BOX, HEAD, POST_VERT, DOWN, UP, FINAL } from './glsl';
 
@@ -36,10 +36,14 @@ export type Layer = {
   pieces?: number;
   /** Uniforms for this moment, or null while there is nothing to draw. `uLight`, `uSize` and `uShutter` are built in. */
   at: (t: number, clock: number) => Record<string, Value> | null;
+  /** Not moved by the frame's field, for what surrounds the thing pulling. */
+  apart?: boolean;
   /** Where the whole layer sits, if that moves: its motion then blurs like everything else. */
   origin?: (t: number) => Vec3;
   /** Float textures, read in `at` with texelFetch. */
   data?: Record<string, { width: number; height: number; values: Float32Array }>;
+  /** Textures the layer keeps up to date itself: called with the right unit active, to bind (and fill) one. */
+  bind?: Record<string, (gl: WebGL2RenderingContext) => void>;
   /** Also draw it upside down under this height, this bright. */
   mirror?: { y: number; light: number };
 };
@@ -238,10 +242,16 @@ export class White {
       const thin = layer.kind === 'dust' ? this.quality : 1, count = Math.ceil(layer.count * thin);
       gl.useProgram(p.program);
       const open = (values.uShutter as number) ?? 1 / 36, here = layer.origin?.(t), past = layer.origin?.(t - open), k = open * 36;
-      this.set(p, { uSize: 1, uShutter: open, uShift: here && past ? past.map((v, i) => v - here[i]) : [0, 0, 0], ...shared, uEye0: blend(frame.camera.eye, eye0, k), uView0: blend(now, then, k), uPieces: pieces, uFlip: [0, 0], ...values, uLight: ((values.uLight as number) ?? 1) / thin });
+      this.set(p, { uSize: 1, uShutter: open, uShift: here && past ? past.map((v, i) => v - here[i]) : [0, 0, 0], ...shared, uEye0: blend(frame.camera.eye, eye0, k), uView0: blend(now, then, k), uPieces: pieces, uFlip: [0, 0], ...(layer.apart ? { uPull: [0, 0, 0, 0], uPush: 0 } : {}), ...values, uLight: ((values.uLight as number) ?? 1) / thin });
       Object.entries(layer.data ?? {}).forEach(([name, d], unit) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, this.texture(d));
+        gl.uniform1i(p.uniforms.get(name) ?? null, unit);
+      });
+      Object.entries(layer.bind ?? {}).forEach(([name, bind], i) => {
+        const unit = Object.keys(layer.data ?? {}).length + i;
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        bind(gl);
         gl.uniform1i(p.uniforms.get(name) ?? null, unit);
       });
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count * pieces);
