@@ -282,3 +282,21 @@ export function PaperTownIcon({ hover: hovering, px, py }: IconProps) {
 export function PomodoroIcon({ hover, px, py }: IconProps) {
   return <GlassText tile text="25" hover={hover} px={px} py={py} />;
 }
+
+// Light in miniature: a lace bubble around a point, with a few squares waiting to be lit.
+export function LightIcon({ hover, px, py }: IconProps) {
+  const back = useDepth(px, py, 2), front = useDepth(px, py, 5);
+  return (
+    <div className="absolute inset-0 bg-black">
+      <motion.svg viewBox="0 0 100 100" className={svg} style={front}>
+        {[[14, 22], [82, 16], [88, 70], [20, 82], [60, 90]].map(([x, y]) => <rect key={x} x={x} y={y} width="3" height="3" fill="none" stroke="#fff" strokeWidth="0.6" />)}
+      </motion.svg>
+      <motion.svg viewBox="0 0 100 100" className={svg} style={back}>
+        <motion.g animate={{ scale: hover ? 1.25 : 1 }} transition={{ type: 'spring', stiffness: 220, damping: 12 }} style={{ transformOrigin: '50px 50px' }}>
+          {Array.from({ length: 16 }, (_, i) => <ellipse key={i} cx="50" cy="50" rx="27" ry={Math.abs(27 * Math.cos((i * Math.PI) / 16)).toFixed(2)} transform={`rotate(${i * 11.25} 50 50)`} fill="none" stroke="#fff" strokeWidth="0.35" opacity={0.3 + (i % 4) * 0.18} />)}
+          <circle cx="50" cy="50" r="6" fill="#fff" opacity="0.18" /><circle cx="50" cy="50" r="2" fill="#fff" />
+        </motion.g>
+      </motion.svg>
+    </div>
+  );
+}

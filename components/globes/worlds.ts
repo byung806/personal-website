@@ -483,6 +483,43 @@ function pomodoro(): World {
   };
 }
 
+function light(): World {
+  const scene = new THREE.Group();
+  scene.add(ground('#0b0c0f', { rough: 0.3, metal: 0.3 }));
+  const bubble = moves(new THREE.Group()), at = 0.08;
+  bubble.position.y = at;
+  scene.add(bubble);
+  // three lace shells, one inside another, each a stack of loose rings
+  [0.42, 0.31, 0.17].forEach((r, k) => {
+    const points: number[] = [];
+    for (let ring = 1; ring < 22; ring++) {
+      const c = Math.cos((ring / 22) * Math.PI), s = Math.sin((ring / 22) * Math.PI), wobble = (a: number) => 1 + 0.045 * Math.sin(a * 3 + ring * 0.35 + k) + 0.03 * Math.sin(a * 2 - ring * 0.2);
+      for (let i = 0; i < 72; i++) for (const a of [i, i + 1].map((n) => (n / 72) * Math.PI * 2)) points.push(Math.cos(a) * s * r * wobble(a), c * r * wobble(a), Math.sin(a) * s * r * wobble(a));
+    }
+    const lace = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2 + k * 0.1, blending: THREE.AdditiveBlending, depthWrite: false }));
+    lace.rotation.set(0.5 + k * 1.1, 0, 0.4 + k * 0.8);
+    bubble.add(lace);
+  });
+  const heart = glowSprite('#ffffff', 0.3, 0.95), halo = glowSprite('#dfe8ff', 1.5, 0.22);
+  bubble.add(heart, halo);
+  const edge = new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.05, 0.05));
+  const squares = Array.from({ length: 11 }, (_, i) => {
+    const square = moves(new THREE.LineSegments(edge, new THREE.LineBasicMaterial({ color: '#ffffff' })));
+    scene.add(square);
+    return { square, a: i * 2.4, y: -0.25 + ((i * 0.618) % 1) * 0.75, r: 0.52 + ((i * 0.37) % 1) * 0.14 };
+  });
+  return {
+    name: 'Light', room: '#5a5f68', base: '#17181b', sky: ['#000000', '#1b1d22', 0.97], scene: fit(scene, 0.95),
+    flakes: { geometry: new THREE.IcosahedronGeometry(1, 0), colors: ['#ffffff', '#cfd6e4'], count: 190, size: 0.006, sink: 0.08, glow: true },
+    animate: (now, lively) => {
+      bubble.rotation.y = now * 0.22;
+      bubble.scale.setScalar(1 + 0.03 * Math.sin(now * 1.3) + lively * 0.12);
+      heart.material.opacity = 0.8 + 0.15 * Math.sin(now * 2.1) + lively * 0.05;
+      squares.forEach(({ square, a, y, r }) => { const turn = a + now * 0.12; square.position.set(Math.cos(turn) * r * Math.sqrt(1 - y * y * 0.6), y + 0.02 * Math.sin(now + a), Math.sin(turn) * r * Math.sqrt(1 - y * y * 0.6)); });
+    },
+  };
+}
+
 /** In the shelf's order (SLUGS in components/fun/play-shelf.tsx). */
-export const buildWorlds = [letters, tree, guestbook, rockets, town, pomodoro];
+export const buildWorlds = [letters, tree, guestbook, rockets, town, pomodoro, light];
 export { drawn, solid, put };
